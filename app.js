@@ -196,6 +196,177 @@ document.addEventListener("DOMContentLoaded", () => {
         staticNoiseNode.start();
     }
 
+    // ─── AMBIENT MUSIC ENGINE (Procedural Suspense Soundtrack) ─────────
+    let musicMasterGain = null;
+    let musicDroneOscs = [];
+    let musicLFO = null;
+    let musicBellInterval = null;
+    let musicIntensity = 0; // 0 = calm, 1 = moderate, 2 = tense, 3 = terror
+    let isMusicPlaying = false;
+
+    function startAmbientMusic() {
+        if (isMusicPlaying) return;
+        initAudio();
+        if (!audioCtx) return;
+        isMusicPlaying = true;
+
+        // Master gain for the entire music bus
+        musicMasterGain = audioCtx.createGain();
+        musicMasterGain.gain.setValueAtTime(0.0, audioCtx.currentTime);
+        musicMasterGain.gain.linearRampToValueAtTime(0.035, audioCtx.currentTime + 3);
+        musicMasterGain.connect(audioCtx.destination);
+
+        // --- Dark Drone Pad Layer (stacked detuned saws) ---
+        const droneFreqs = [55, 55.3, 82.4, 110]; // A1 with slight detune + E2 + A2
+        droneFreqs.forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            const filter = audioCtx.createBiquadFilter();
+
+            osc.type = i < 2 ? "sawtooth" : "triangle";
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+
+            filter.type = "lowpass";
+            filter.frequency.setValueAtTime(200, audioCtx.currentTime);
+            filter.Q.setValueAtTime(2, audioCtx.currentTime);
+
+            gain.gain.setValueAtTime(i < 2 ? 0.4 : 0.25, audioCtx.currentTime);
+
+            osc.connect(filter);
+            filter.connect(gain);
+            gain.connect(musicMasterGain);
+            osc.start();
+
+            musicDroneOscs.push({ osc, gain, filter });
+        });
+
+        // --- LFO for slow volume pulsing (breathing effect) ---
+        musicLFO = audioCtx.createOscillator();
+        const lfoGain = audioCtx.createGain();
+        musicLFO.type = "sine";
+        musicLFO.frequency.setValueAtTime(0.08, audioCtx.currentTime); // Very slow pulse
+        lfoGain.gain.setValueAtTime(0.008, audioCtx.currentTime);
+        musicLFO.connect(lfoGain);
+        lfoGain.connect(musicMasterGain.gain);
+        musicLFO.start();
+
+        // --- Random eerie bell pings ---
+        scheduleBellPings();
+    }
+
+    function scheduleBellPings() {
+        if (musicBellInterval) clearInterval(musicBellInterval);
+
+        const getInterval = () => {
+            switch (musicIntensity) {
+                case 0: return 4000 + Math.random() * 6000;  // 4-10s calm
+                case 1: return 3000 + Math.random() * 4000;  // 3-7s moderate
+                case 2: return 1500 + Math.random() * 2500;  // 1.5-4s tense
+                case 3: return 600 + Math.random() * 1200;   // 0.6-1.8s terror
+                default: return 5000;
+            }
+        };
+
+        const pingOnce = () => {
+            if (!isMusicPlaying || !audioCtx) return;
+            playEerieBell();
+            musicBellInterval = setTimeout(pingOnce, getInterval());
+        };
+        musicBellInterval = setTimeout(pingOnce, getInterval());
+    }
+
+    function playEerieBell() {
+        if (!audioCtx) return;
+
+        const time = audioCtx.currentTime;
+        // Minor/diminished note pool for dark feel
+        const scales = [
+            [130.81, 155.56, 185.00, 220.00, 261.63],  // C minor pentatonic low
+            [261.63, 311.13, 369.99, 440.00, 523.25],  // C minor pentatonic mid
+            [523.25, 622.25, 739.99, 880.00, 1046.50]  // C minor pentatonic high
+        ];
+        const scaleSet = musicIntensity >= 2 ? scales[2] : (musicIntensity >= 1 ? scales[1] : scales[0]);
+        const freq = scaleSet[Math.floor(Math.random() * scaleSet.length)];
+
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        const filter = audioCtx.createBiquadFilter();
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, time);
+
+        filter.type = "bandpass";
+        filter.frequency.setValueAtTime(freq, time);
+        filter.Q.setValueAtTime(15, time);
+
+        const vol = musicIntensity >= 3 ? 0.06 : (musicIntensity >= 2 ? 0.04 : 0.025);
+        gain.gain.setValueAtTime(0, time);
+        gain.gain.linearRampToValueAtTime(vol, time + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, time + 2.5);
+
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(musicMasterGain || audioCtx.destination);
+
+        osc.start(time);
+        osc.stop(time + 3);
+    }
+
+    function setMusicIntensity(level) {
+        musicIntensity = level;
+        if (!audioCtx || !isMusicPlaying) return;
+
+        const time = audioCtx.currentTime;
+
+        // Scale master volume with intensity
+        const volumes = [0.035, 0.055, 0.09, 0.16];
+        if (musicMasterGain) {
+            musicMasterGain.gain.cancelScheduledValues(time);
+            musicMasterGain.gain.linearRampToValueAtTime(volumes[level] || 0.035, time + 1.5);
+        }
+
+        // Open filter cutoff wider = darker, more harmonics
+        const cutoffs = [200, 400, 800, 1600];
+        musicDroneOscs.forEach(d => {
+            d.filter.frequency.cancelScheduledValues(time);
+            d.filter.frequency.linearRampToValueAtTime(cutoffs[level] || 200, time + 2);
+        });
+
+        // LFO speed increases with intensity
+        const lfoSpeeds = [0.08, 0.15, 0.35, 0.8];
+        if (musicLFO) {
+            musicLFO.frequency.cancelScheduledValues(time);
+            musicLFO.frequency.linearRampToValueAtTime(lfoSpeeds[level] || 0.08, time + 1);
+        }
+
+        // Reschedule bell pings at new rate
+        scheduleBellPings();
+
+        // At terror level, add a sub-bass rumble
+        if (level >= 3) {
+            const rumble = audioCtx.createOscillator();
+            const rumbleGain = audioCtx.createGain();
+            rumble.type = "sawtooth";
+            rumble.frequency.setValueAtTime(30, time);
+            rumbleGain.gain.setValueAtTime(0.12, time);
+            rumble.connect(rumbleGain);
+            rumbleGain.connect(musicMasterGain);
+            rumble.start();
+            musicDroneOscs.push({ osc: rumble, gain: rumbleGain, filter: null });
+        }
+    }
+
+    function stopAmbientMusic() {
+        isMusicPlaying = false;
+        if (musicBellInterval) { clearTimeout(musicBellInterval); musicBellInterval = null; }
+        musicDroneOscs.forEach(d => {
+            try { d.osc.stop(); } catch(e) {}
+        });
+        musicDroneOscs = [];
+        if (musicLFO) { try { musicLFO.stop(); } catch(e) {} musicLFO = null; }
+        if (musicMasterGain) { musicMasterGain.disconnect(); musicMasterGain = null; }
+    }
+
     // ─── LOGIN SEQUENCE & SIMULATED KEYLOGGING ────────────────────────────
     const agentInput = document.getElementById("agent-input");
     const passwordInput = document.getElementById("password-input");
@@ -206,7 +377,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const desktopScreen = document.getElementById("desktop");
     const agentLabel = document.getElementById("active-agent-label");
 
-    const HACK_PASSWORD = "OUROBOROS_SECURE_NODE_88";
+    const HACK_PASSWORD = "OURO88";
     let typedPasswordLength = 0;
 
     agentInput.addEventListener("keydown", (e) => {
@@ -254,6 +425,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 initAudio();
                 startEnvironmentHum();
                 startScrubberStatic();
+                startAmbientMusic(); // 🎵 Begin dark ambient soundtrack
 
                 bootScreen.style.opacity = "0";
                 setTimeout(() => {
@@ -742,6 +914,7 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
                 // Advance story state: Audio has been scrubbed
                 if (storyState === 0) {
                     storyState = 1;
+                    setMusicIntensity(1); // 🎵 Raise tension
                     // Deliver database and incident report email
                     setTimeout(() => {
                         addEmailToInbox(storyEmails.email2);
@@ -796,6 +969,7 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
                 // Advance story to override active
                 if (storyState === 1) {
                     storyState = 2;
+                    setMusicIntensity(2); // 🎵 Tense — getting closer to the truth
                 }
             } else {
                 overrideStatus.textContent = "❌ AUTHENTICATION REFUSED: Signature validation mismatch.";
@@ -831,6 +1005,7 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
             // Deliver Kaelen's diagnostic warning
             if (storyState === 2) {
                 storyState = 3;
+                setMusicIntensity(2); // 🎵 Keep tension high
                 addEmailToInbox(storyEmails.email3);
             }
         }, 2500);
@@ -991,6 +1166,7 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
     function triggerClimaxBreach() {
         if (isClimaxActive) return;
         isClimaxActive = true;
+        setMusicIntensity(3); // 🎵🔴 FULL TERROR MODE
         
         // Hide file viewer
         viewerWindow.classList.add("hidden");
@@ -1138,6 +1314,7 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
         document.querySelector(".cable-glow").remove();
 
         // Severe noise hum
+        stopAmbientMusic(); // 🎵 Kill all music
         if (fanHumNode) {
             try { fanHumNode.stop(); } catch(e) {}
             fanHumNode = null;
