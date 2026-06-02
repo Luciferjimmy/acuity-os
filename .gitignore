@@ -1,0 +1,17 @@
+# OS files
+.DS_Store
+Thumbs.db
+
+# Editor files
+*.swp
+*.swo
+*~
+.vscode/
+.idea/
+
+# Archives
+*.zip
+*.tar.gz
+
+# Node (if ever added)
+node_modules/

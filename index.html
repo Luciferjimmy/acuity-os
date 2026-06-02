@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AcuityOS v3.0 - The Blackout Node</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <!-- CRT Scanline Screen Overlay for Retro Vibe -->
+    <div class="crt-overlay"></div>
+
+    <!-- MAIN WRAPPER FOR 3D PERSPECTIVE BREAKDOWN -->
+    <div id="game-stage">
+        <!-- 3D Background Room (Invisible until Climax) -->
+        <div id="room-3d" class="hidden">
+            <div class="wall wall-back"></div>
+            <div class="wall wall-left"></div>
+            <div class="wall wall-right"></div>
+            <div class="floor"></div>
+            <div class="ceiling"></div>
+            
+            <!-- Creeping Anomaly entity -->
+            <div id="anomaly-silhouette"></div>
+
+            <!-- Physical Sever Cable on Desk -->
+            <div id="sever-cable-container">
+                <div class="power-outlet"></div>
+                <div id="sever-cable" class="cable-plugged"></div>
+                <div class="cable-glow"></div>
+                <div class="cable-label">⚠️ CLICK TO UNPLUG TERMINAL</div>
+            </div>
+        </div>
+
+        <!-- 3D Monitor / Screen Container -->
+        <div id="screen-container">
+            <!-- 1. Boot Screen (Initial Load) -->
+            <div id="boot-screen" class="screen-panel">
+                <div class="boot-container">
+                    <pre class="boot-logo">
+ █████   ██████ ██    ██ ██ ████████ ██    ██ 
+██   ██ ██      ██    ██ ██    ██     ██  ██  
+███████ ██      ██    ██ ██    ██      ████   
+██   ██ ██      ██    ██ ██    ██       ██    
+██   ██  ██████  ██████  ██    ██       ██    
+ ACUITY RESEARCH LABS -- CORE TERMINAL NODE-88
+                    </pre>
+                    <div class="boot-text-engine">
+                        <p class="boot-line">> Archival Operator terminal loading...</p>
+                        <p class="boot-line">> Audio frequency synthesizers... [OK]</p>
+                        <p class="boot-line">> Local database index... [SECURE]</p>
+                        
+                        <!-- Boot Step A: Operator Name Entry -->
+                        <div id="boot-step-name" class="login-prompt">
+                            <span class="prompt-arrow">> ENTER OPERATOR ID: </span>
+                            <input type="text" id="agent-input" autofocus autocomplete="off" maxlength="15">
+                            <span class="blink-cursor">_</span>
+                        </div>
+
+                        <!-- Boot Step B: Hacking Password Prompt (Hidden initially) -->
+                        <div id="boot-step-password" class="login-prompt hidden">
+                            <span class="prompt-arrow">> SYSTEM PASSWORD: </span>
+                            <input type="password" id="password-input" autocomplete="off">
+                            <span class="blink-cursor">_</span>
+                        </div>
+
+                        <p id="boot-error" class="error-msg"></p>
+                        <p class="boot-instruction">Type your ID and press ENTER to register. Hack passwords by typing anything.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 2. Main Virtual Desktop Environment -->
+            <div id="desktop" class="screen-panel hidden">
+                <!-- Upper Menu Bar -->
+                <header class="top-menu-bar">
+                    <div class="menu-left">
+                        <span class="menu-logo">💻 AcuityOS v3.08</span>
+                        <span class="menu-item" id="menu-logs-trigger">Incident Logs</span>
+                        <span class="menu-item" id="menu-db-trigger">Database</span>
+                        <span class="menu-item" id="menu-scrubber-trigger">Audio Scrubber</span>
+                    </div>
+                    <div class="menu-center">
+                        <span class="case-banner" id="case-banner">🔴 ARCHIVAL MODE - BLACKOUT NODE ACTIVE</span>
+                    </div>
+                    <div class="menu-right">
+                        <span class="menu-stat">THREAT LEVEL: <span id="threat-indicator" class="threat-ok">NOMINAL</span></span>
+                        <span class="menu-stat">FAN TEMP: <span id="cpu-load">32°C</span></span>
+                        <span class="menu-stat status-blink" id="net-link">🌐 NODE: UPLINKED</span>
+                    </div>
+                </header>
+
+                <!-- Desktop Sticky Notes (Environmental Lore) -->
+                <div class="sticky-note" style="top: 60px; right: 40px; transform: rotate(1deg);">
+                    <div class="note-header">⚠️ ARCHIVE OPERATOR NOTE</div>
+                    <p>Sid went down to Sector 4 server basement 48 hours ago. Link failed shortly after. If you get his dump file, remember: Kaelen logged a massive door bypass bypass in the logs. Don't tell Vance.</p>
+                </div>
+                
+                <div class="sticky-note note-red" style="top: 240px; right: 55px; transform: rotate(-1.5deg);">
+                    <div class="note-header">🔴 EMERGENCY SEVER</div>
+                    <p>If the anomaly breaches the screen loop, do NOT try to shutdown. Grab the main power cable below the terminal desk and rip it out immediately.</p>
+                </div>
+
+                <!-- Desktop Grid of Icons -->
+                <div class="desktop-grid">
+                    <div class="desktop-icon" data-window="mail-window">
+                        <div class="icon-visual email-icon">📨</div>
+                        <div class="icon-label">Secure Mail</div>
+                        <div class="mail-badge hidden">!</div>
+                    </div>
+                    
+                    <div class="desktop-icon" data-window="files-window">
+                        <div class="icon-visual folder-icon">📁</div>
+                        <div class="icon-label">Seized Logs</div>
+                    </div>
+
+                    <div class="desktop-icon" data-window="database-window">
+                        <div class="icon-visual database-icon">🗂️</div>
+                        <div class="icon-label">Central DB</div>
+                    </div>
+
+                    <div class="desktop-icon" data-window="scrubber-window">
+                        <div class="icon-visual scrubber-icon">🎚️</div>
+                        <div class="icon-label">Audio Scrubber</div>
+                    </div>
+
+                    <div class="desktop-icon" data-window="override-window">
+                        <div class="icon-visual override-icon">⚙️</div>
+                        <div class="icon-label">Remote Override</div>
+                    </div>
+
+                    <div class="desktop-icon" data-window="settings-window">
+                        <div class="icon-visual settings-icon">🛠️</div>
+                        <div class="icon-label">System Control</div>
+                    </div>
+                </div>
+
+                <!-- 3. FLOATING WINDOWS -->
+
+                <!-- Window A: Secure Mail (Sid Dump Messages) -->
+                <div id="mail-window" class="window glassmorphic hidden" style="top: 12%; left: 8%; width: 480px; height: 380px;">
+                    <div class="window-header">
+                        <span class="window-title">📨 Secure Mail Client - Archival Node</span>
+                        <button class="window-close-btn">&times;</button>
+                    </div>
+                    <div class="window-content mail-layout">
+                        <div class="mail-sidebar">
+                            <div class="inbox-title">Inbox</div>
+                            <div id="mail-list" class="mail-list">
+                                <!-- Populated by JS -->
+                            </div>
+                        </div>
+                        <div class="mail-body">
+                            <div id="mail-subject" class="mail-subject">Select an email to read</div>
+                            <div id="mail-sender" class="mail-sender"></div>
+                            <hr class="mail-divider">
+                            <div id="mail-text" class="mail-text">
+                                Double-click the Mail icon to review incoming alerts from the server node logs.
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Window B: Seized Logs Explorer -->
+                <div id="files-window" class="window glassmorphic hidden" style="top: 16%; left: 22%; width: 440px; height: 280px;">
+                    <div class="window-header">
+                        <span class="window-title">📁 File Explorer: /seized_logs</span>
+                        <button class="window-close-btn">&times;</button>
+                    </div>
+                    <div class="window-content explorer-layout">
+                        <div class="explorer-sidebar">
+                            <div class="sidebar-item active">📁 Root</div>
+                            <div class="sidebar-item">📁 Decrypted</div>
+                        </div>
+                        <div id="explorer-grid" class="explorer-grid">
+                            <!-- Populated by JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Window C: Central Database App -->
+                <div id="database-window" class="window glassmorphic hidden" style="top: 20%; left: 32%; width: 580px; height: 400px;">
+                    <div class="window-header">
+                        <span class="window-title">🗂️ Central Database - Acuity Labs</span>
+                        <button class="window-close-btn">&times;</button>
+                    </div>
+                    <div class="window-content database-layout">
+                        <div class="db-search-bar">
+                            <span class="db-search-icon">🔎</span>
+                            <input type="text" id="db-search-input" placeholder="Search project codenames, locations, or employee dossiers..." autocomplete="off">
+                        </div>
+                        <div class="db-main-content">
+                            <div class="db-sidebar">
+                                <div class="db-list-title">Database Index</div>
+                                <div id="db-profile-list" class="db-profile-list">
+                                    <!-- Populated by JS -->
+                                </div>
+                            </div>
+                            <div class="db-dossier" id="db-dossier-panel">
+                                <div class="dossier-placeholder">Enter a search query (e.g. Ouroboros or Sid) to locate encrypted node archives.</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Window D: Audio Scrubber Tool -->
+                <div id="scrubber-window" class="window glassmorphic hidden" style="top: 25%; left: 14%; width: 460px; height: 350px;">
+                    <div class="window-header">
+                        <span class="window-title">🎚️ Analog Audio Scrubber</span>
+                        <button class="window-close-btn">&times;</button>
+                    </div>
+                    <div class="window-content scrubber-layout">
+                        <div class="scrubber-tape-deck">
+                            <div class="reel reel-left"></div>
+                            <div class="tape-wave-indicator">
+                                <div class="wave-track"></div>
+                                <div id="scrubber-progress-line" class="progress-line"></div>
+                            </div>
+                            <div class="reel reel-right"></div>
+                        </div>
+                        <div class="scrubber-controls">
+                            <!-- Target drop area for wav file -->
+                            <div id="scrubber-dropzone" class="scrubber-dropzone">
+                                <span class="drop-icon">💿</span>
+                                <span class="drop-text">Drag sid_audio_corrupted.wav here to scrub</span>
+                            </div>
+
+                            <div class="scrubber-sliders">
+                                <div class="slider-row">
+                                    <label>FREQUENCY FILTER (kHz):</label>
+                                    <input type="range" id="slider-freq" min="0" max="100" value="10" disabled>
+                                    <span id="label-freq" class="val-label">1.0 kHz</span>
+                                </div>
+                                <div class="slider-row">
+                                    <label>STATIC ATTENUATION (dB):</label>
+                                    <input type="range" id="slider-gain" min="0" max="100" value="90" disabled>
+                                    <span id="label-gain" class="val-label">-90 dB</span>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="scrubber-status" class="scrubber-status">Status: Standby. Scrubber dry.</div>
+                    </div>
+                </div>
+
+                <!-- Window E: Remote Override App -->
+                <div id="override-window" class="window glassmorphic hidden" style="top: 28%; left: 40%; width: 450px; height: 340px;">
+                    <div class="window-header">
+                        <span class="window-title">⚙️ Remote Console: Node Override Bridge</span>
+                        <button class="window-close-btn">&times;</button>
+                    </div>
+                    <div class="window-content override-layout">
+                        <div class="override-panel">
+                            <div class="override-desc">Remote Terminal Command Bridge. System handshake bypass protocol.</div>
+                            <div class="form-row">
+                                <label>TARGET UPLINK IP:</label>
+                                <input type="text" id="override-ip" placeholder="000.000.00.0" autocomplete="off">
+                            </div>
+                            <div class="form-row">
+                                <label>ID BADGE SIGNATURE:</label>
+                                <input type="text" id="override-badge" placeholder="Clearance Key Identifier" autocomplete="off">
+                            </div>
+                            <div class="form-row">
+                                <label>SECURITY HANDSHAKE:</label>
+                                <input type="password" id="override-pass" placeholder="Authorization password" autocomplete="off">
+                            </div>
+                            <div class="override-actions">
+                                <button id="override-submit-btn" class="override-btn">🚀 LAUNCH INTEGRATED SHIELD OVERRIDE</button>
+                            </div>
+                        </div>
+                        <div id="override-status" class="override-status">Uplink: DISCONNECTED</div>
+                    </div>
+                </div>
+
+                <!-- Window F: System Control Panel -->
+                <div id="settings-window" class="window glassmorphic hidden" style="top: 15%; left: 48%; width: 350px; height: 240px;">
+                    <div class="window-header">
+                        <span class="window-title">🛠️ System Control Panel</span>
+                        <button class="window-close-btn">&times;</button>
+                    </div>
+                    <div class="window-content settings-layout">
+                        <div class="settings-title">Global Diagnostic Settings</div>
+                        <div class="setting-item">
+                            <div class="setting-meta">
+                                <span class="setting-label">DIAGNOSTIC LOCK MODE</span>
+                                <span class="setting-desc">Enables local core bypass testing</span>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" id="setting-diagnostic">
+                                <span class="switch-slider"></span>
+                            </label>
+                        </div>
+                        <div class="setting-item">
+                            <div class="setting-meta">
+                                <span class="setting-label">CRT DE-GAUSS FILTER</span>
+                                <span class="setting-desc">Simulates magnetic screen sweeping</span>
+                            </div>
+                            <label class="switch">
+                                <input type="checkbox" checked disabled>
+                                <span class="switch-slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Window G: Video Feed Popup (Security Camera Room) -->
+                <div id="feed-window" class="window glassmorphic hidden" style="top: 20%; left: 35%; width: 480px; height: 380px; z-index: 2000;">
+                    <div class="window-header">
+                        <span class="window-title">📹 Secure Feed: Sector 4 Server Room</span>
+                        <button class="window-close-btn">&times;</button>
+                    </div>
+                    <div class="window-content feed-layout">
+                        <!-- Simulated PS1 3D Camera rendering screen -->
+                        <div class="cam-screen">
+                            <div class="scanline-overlay"></div>
+                            <div class="cam-grid"></div>
+                            <div class="cam-label">REC 🔴 [SECTOR 4]</div>
+                            
+                            <!-- Tape recorder graphic on floor -->
+                            <div id="feed-tape-recorder" class="feed-tape">
+                                <div class="feed-tape-reels"></div>
+                                <span class="feed-tape-label">DOWNLOAD DATA TAPE</span>
+                            </div>
+                        </div>
+                        <div class="feed-desc">
+                             Biometric handshake unlocked. CCTV feed online. Click tape recorder inside room to download logs to Seized Logs.
+                        </div>
+                    </div>
+                </div>
+
+                <!-- File Viewer Window (For reading incident logs with Decryption Lens) -->
+                <div id="viewer-window" class="window glassmorphic hidden" style="top: 24%; left: 15%; width: 460px; height: 360px; z-index: 1500;">
+                    <div class="window-header">
+                        <span id="viewer-title" class="window-title">📄 Incident Log Viewer</span>
+                        <button class="window-close-btn">&times;</button>
+                    </div>
+                    <!-- View container with Decryption Lens overlay support -->
+                    <div class="viewer-wrapper">
+                        <div id="viewer-content" class="window-content viewer-layout">
+                            <!-- Populated by JS -->
+                        </div>
+                        <!-- Floating Decryption Lens tool -->
+                        <div id="decrypt-lens" class="decrypt-lens hidden">
+                            <div class="lens-glass"></div>
+                            <div class="lens-label">🔍 DECRYPTION SHIELD ACTIVE</div>
+                        </div>
+                    </div>
+                    <div class="viewer-footer">
+                        <button id="lens-toggle-btn" class="lens-btn">🔍 Toggle Decryption Lens</button>
+                        <span class="lens-info">Drag lens over redacted lines to reveal hidden words</span>
+                    </div>
+                </div>
+
+                <!-- Alert banner (Rogue AI Warning / Climax) -->
+                <div id="alert-banner" class="alert-banner hidden">
+                    <div class="alert-title">⚠️ SYSTEM INTEGRITY CORRUPTED ⚠️</div>
+                    <div class="alert-desc">Cognitive link bridge detected from Sector 4! Purge starting in <span id="countdown">30</span>s...</div>
+                    <div class="alert-action">FIND SID'S "EMERGENCY SEVER" FILE AND DRAG IT TO TRASH IMMEDIATELY!</div>
+                </div>
+
+                <!-- Trash Can Desktop Icon (Climax sever destination) -->
+                <div id="desktop-trash" class="desktop-trash hidden">
+                    <div class="trash-bin-visual">🗑️</div>
+                    <div class="trash-label">Recycle Bin</div>
+                </div>
+
+                <!-- 4. BOTTOM TASKBAR -->
+                <footer class="taskbar">
+                    <div class="taskbar-left">
+                        <div class="taskbar-start-btn">💻 AcuityOS</div>
+                        <div id="active-agent-label" class="agent-label">Sid Backup Sync: Idle</div>
+                    </div>
+                    <div class="taskbar-center">
+                        <div class="taskbar-tab active" data-window="mail-window">📨 Mail</div>
+                        <div class="taskbar-tab" data-window="files-window">📁 Logs</div>
+                        <div class="taskbar-tab" data-window="database-window">🗂️ Database</div>
+                        <div class="taskbar-tab" data-window="scrubber-window">🎚️ Scrubber</div>
+                        <div class="taskbar-tab" data-window="override-window">⚙️ Override</div>
+                    </div>
+                    <div class="taskbar-right">
+                        <div class="taskbar-net-status">🌐 192.168.1.88</div>
+                        <div id="taskbar-clock" class="taskbar-clock">19:57:41</div>
+                    </div>
+                </footer>
+            </div>
+        </div>
+    </div>
+
+    <!-- Web Audio API and core state machine script -->
+    <script src="app.js"></script>
+</body>
+</html>
