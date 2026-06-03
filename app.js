@@ -21,6 +21,10 @@ document.addEventListener("DOMContentLoaded", () => {
     let imposterAskedId = false;
     let imposterAskedColor = false;
     let isClimaxActive = false;
+    let fileDeleteInterval = null;
+    let cam3FlashCount = 0;
+    let decryptedReportWords = { sector4: false, ouroboros: false, kaelen: false, monologueTriggered: false };
+    let flashedCameras = new Set();
 
 
     function initAudio() {
@@ -414,6 +418,79 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    function playBriefingSequence(callback) {
+        const briefingScreen = document.getElementById("briefing-screen");
+        const briefingText = document.getElementById("briefing-text");
+        if (!briefingScreen || !briefingText) {
+            callback();
+            return;
+        }
+        
+        briefingScreen.classList.remove("hidden");
+        briefingText.textContent = "";
+        
+        const para = `Operator, you are being assigned to this case because you are the only active operator left. Field Agent Sid has gone missing. His files have crashed our system. You must clean his audio log, recover his files, and find out what happened to him.`;
+        
+        let charIdx = 0;
+        const typeInterval = setInterval(() => {
+            if (charIdx < para.length) {
+                briefingText.textContent += para[charIdx];
+                charIdx++;
+                if (charIdx % 2 === 0) playTypingSound();
+            } else {
+                clearInterval(typeInterval);
+                // Wait for 3 seconds of reading time, then transition to desktop automatically
+                setTimeout(() => {
+                    playTapeClick();
+                    briefingScreen.style.opacity = "0";
+                    setTimeout(() => {
+                        briefingScreen.classList.add("hidden");
+                        callback();
+                    }, 450);
+                }, 3000);
+            }
+        }, 50);
+    }
+
+    function playBootIntroSequence(callback) {
+        const textEngine = document.querySelector(".boot-text-engine");
+        if (!textEngine) {
+            callback();
+            return;
+        }
+        
+        // Hide the prompt inputs
+        bootStepName.classList.add("hidden");
+        bootStepPassword.classList.add("hidden");
+        bootError.textContent = "";
+        
+        const introLines = [
+            "> AUTHENTICATING OPERATOR SIGNATURE...",
+            "> ESTABLISHING INTRA-NODE HANDSHAKE... [OK]",
+            "> SECURING CONTEXT ARCHIVES...",
+            "> SYNCHRONIZING MEMORY CHANNELS... [OK]",
+            "> WARNING: SECTOR 4 TELEMETRY IS UNSTABLE.",
+            "> INITIALIZING SYSTEM DESKTOP..."
+        ];
+        
+        let lineIdx = 0;
+        const lineInterval = setInterval(() => {
+            if (lineIdx < introLines.length) {
+                const line = document.createElement("p");
+                line.className = "boot-line";
+                line.style.color = "var(--primary)";
+                line.style.fontWeight = "bold";
+                line.textContent = introLines[lineIdx];
+                textEngine.appendChild(line);
+                playTypingSound();
+                lineIdx++;
+            } else {
+                clearInterval(lineInterval);
+                setTimeout(callback, 800); // Wait a bit then execute callback (which fades to desktop)
+            }
+        }, 350);
+    }
+
     passwordInput.addEventListener("keydown", (e) => {
         e.preventDefault(); // Intercept actual key characters
         playTypingSound();
@@ -431,21 +508,29 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         } else if (e.key === "Enter") {
             if (typedPasswordLength === HACK_PASSWORD.length) {
-                // Access granted, login successfully
-                agentLabel.textContent = `Active operator: ${agentName.toUpperCase()}`;
+                playSuccessBeep();
                 
-                // Start background loops
-                initAudio();
-                startEnvironmentHum();
-                startScrubberStatic();
-                startAmbientMusic(); // 🎵 Begin dark ambient soundtrack
+                // Play the console-log boot intro sequence first
+                playBootIntroSequence(() => {
+                    bootScreen.style.opacity = "0";
+                    setTimeout(() => {
+                        bootScreen.classList.add("hidden");
+                        
+                        // Next, show the case briefing overlay
+                        playBriefingSequence(() => {
+                            agentLabel.textContent = `Active operator: ${agentName.toUpperCase()}`;
+                            
+                            // Start background loops
+                            initAudio();
+                            startEnvironmentHum();
+                            startScrubberStatic();
+                            startAmbientMusic(); // 🎵 Begin dark ambient soundtrack
 
-                bootScreen.style.opacity = "0";
-                setTimeout(() => {
-                    bootScreen.classList.add("hidden");
-                    desktopScreen.classList.remove("hidden");
-                    initializeStory();
-                }, 450);
+                            desktopScreen.classList.remove("hidden");
+                            initializeStory();
+                        });
+                    }, 450);
+                });
             } else {
                 bootError.textContent = "CRITICAL: Password sequence incomplete. Continue keyboard bypass.";
                 playErrorBeep();
@@ -644,6 +729,23 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
                 if (!el.classList.contains("redacted-revealed")) {
                     el.classList.add("redacted-revealed");
                     playTypingSound(); // Small tick sound when word decrypts!
+                    
+                    const text = el.textContent.trim();
+                    if (text.includes("Sector 4")) decryptedReportWords.sector4 = true;
+                    if (text.includes("Ouroboros")) decryptedReportWords.ouroboros = true;
+                    if (text.includes("Kaelen")) decryptedReportWords.kaelen = true;
+                    
+                    // Check if all 3 are revealed
+                    if (decryptedReportWords.sector4 && decryptedReportWords.ouroboros && decryptedReportWords.kaelen) {
+                        const hasBypassTask = evidenceList.some(e => e.id === "find_bypass_notes" && !e.completed);
+                        if (hasBypassTask && !decryptedReportWords.monologueTriggered) {
+                            decryptedReportWords.monologueTriggered = true;
+                            // bit of time in between (1.5 seconds) then show monologue and give time to read
+                            setTimeout(() => {
+                                showInnerMonologue("Wait... Sector 4, Ouroboros, Dr. Kaelen. Dr. Kaelen was the Head Engineer of Project Ouroboros. I should search for Dr. Kaelen in the Record Database.", 9000);
+                            }, 1500);
+                        }
+                    }
                 }
             } else {
                 el.classList.remove("redacted-revealed");
@@ -759,6 +861,20 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
                 <div class="dossier-sec-text" style="white-space: pre-wrap;">${profile.notes}</div>
             </div>
         `;
+        
+        if (profile.name.includes("Kaelen")) {
+            const hasBypassTask = evidenceList.some(e => e.id === "find_bypass_notes" && !e.completed);
+            const hasBypassClue = evidenceList.some(e => e.type === "clue" && e.text.includes("Bypass:"));
+            if (hasBypassTask && !hasBypassClue) {
+                completeEvidenceTask("find_bypass_notes");
+                addEvidenceClue("Bypass: Diagnostic ON, blank badge");
+                addEvidenceTask("override_lock", "Override the Sector 4 door lock");
+                showToast("🔍 Door lock bypass protocol discovered!", "success");
+                setTimeout(() => {
+                    showInnerMonologue("Ah! Kaelen's dossier notes say that if the system is toggled into Diagnostic Lock Mode, I can bypass authorization by leaving the badge field blank!", 7000);
+                }, 1000);
+            }
+        }
     }
 
     // ─── AUDIO SCRUBBER PUZZLE ENGINE ──────────────────────────────────────
@@ -912,18 +1028,49 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
         }, 4000);
     }
 
+    let monologueTimeout = null;
+    let activeMonologueCallback = null;
+
     function showInnerMonologue(text, duration = 4000, callback = null) {
         const overlay = document.getElementById("inner-monologue");
         const textBox = document.getElementById("monologue-text");
         if (!overlay || !textBox) return;
 
+        if (monologueTimeout) {
+            clearTimeout(monologueTimeout);
+        }
+        
         textBox.textContent = text;
         overlay.classList.remove("hidden");
+        
+        activeMonologueCallback = callback;
 
-        setTimeout(() => {
-            overlay.classList.add("hidden");
-            if (callback) callback();
+        // Register dismissal click listener once dynamically
+        if (!overlay.dataset.clickBound) {
+            overlay.dataset.clickBound = "true";
+            overlay.addEventListener("click", () => {
+                dismissMonologue();
+            });
+        }
+
+        monologueTimeout = setTimeout(() => {
+            dismissMonologue();
         }, duration);
+    }
+
+    function dismissMonologue() {
+        const overlay = document.getElementById("inner-monologue");
+        if (!overlay || overlay.classList.contains("hidden")) return;
+        
+        if (monologueTimeout) {
+            clearTimeout(monologueTimeout);
+            monologueTimeout = null;
+        }
+        overlay.classList.add("hidden");
+        
+        const cb = activeMonologueCallback;
+        activeMonologueCallback = null;
+        if (cb) cb();
     }
 
     // ─── EVIDENCE BOARD SYSTEM ───────────────────────────────────────────
@@ -1096,10 +1243,15 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
     }
 
     function restoreAllDesktopFiles() {
+        if (fileDeleteInterval) {
+            clearInterval(fileDeleteInterval);
+            fileDeleteInterval = null;
+        }
         const icons = document.querySelectorAll(".desktop-grid .desktop-icon");
         icons.forEach(icon => {
             icon.classList.remove("file-deleting");
             icon.classList.remove("hidden");
+            icon.classList.remove("bounce-icon"); // Stop recycle bin and mail from dancing!
         });
         playSuccessBeep();
     }
@@ -1116,14 +1268,18 @@ Kaelen: No! Control is bad. He is running loops on people.
 Sid: Control knows about this?
 Kaelen: Control MADE this. Be very careful, Sid.`;
         
-        openFileViewer("sid_kaelen_chat.log", chatLogContent);
         showToast("🔓 File sid_kaelen_chat.log restored.", "success");
-        addEvidenceClue("Sid was sent to Sector 4 by Control");
         
-        // Wait 20 seconds so user can read the restored chat log
+        // Pause 1 second before opening the restored chat log file viewer
         setTimeout(() => {
-            triggerCoverUpMonologue();
-        }, 20000);
+            openFileViewer("sid_kaelen_chat.log", chatLogContent);
+            addEvidenceClue("Sid was sent to Sector 4 by Control");
+            
+            // Read chat log for 10 seconds before monologue starts
+            setTimeout(() => {
+                triggerCoverUpMonologue();
+            }, 10000);
+        }, 1000);
     }
 
     function triggerCoverUpMonologue() {
@@ -1149,7 +1305,9 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
                 // After user sees the email, start the confrontation rounds via mail reply
                 storyState = 2.5; // between Act 2 and Act 3
                 confrontationRound = 0;
-                setupConfrontationMailReply();
+                activeMailId = "email3";
+                renderMail();
+                displayMailBody(storyEmails.email3);
             }, 2000);
         });
     }
@@ -1221,6 +1379,13 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
         
         mailChoicesContainer.classList.remove("hidden");
         
+        const mailBody = document.querySelector(".mail-body");
+        if (mailBody) {
+            setTimeout(() => {
+                mailBody.scrollTop = mailBody.scrollHeight;
+            }, 50);
+        }
+        
         round.options.forEach((optText, idx) => {
             if (idx < buttons.length) {
                 const btn = buttons[idx];
@@ -1239,6 +1404,9 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
                     if (mailText) {
                         mailText.textContent += `\n\n--- YOUR REPLY ---\n${optText}`;
                     }
+                    if (mailBody) {
+                        mailBody.scrollTop = mailBody.scrollHeight;
+                    }
                     
                     confrontationRound++;
                     
@@ -1250,6 +1418,9 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
                             const nextRound = confrontationScript[confrontationRound];
                             if (mailText) {
                                 mailText.textContent += `\n\n--- CONTROL REPLY ---\n${nextRound.control}`;
+                            }
+                            if (mailBody) {
+                                mailBody.scrollTop = mailBody.scrollHeight;
                             }
                             
                             // Show next round options after reading delay
@@ -1420,19 +1591,9 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
         storyState = 3;
         setMusicIntensity(2);
         
-        // Unlock Panopticon app
-        const panIcon = document.getElementById("panopticon-icon");
-        if (panIcon) {
-            panIcon.classList.remove("hidden");
-            panIcon.classList.add("bounce-icon");
-        }
-        
-        showToast("👁️ PANOPTICON: Sector 4 cameras are now available.", "success");
-        
         completeEvidenceTask("scrub_audio");
-        addEvidenceTask("survey_cams", "Look at Sector 4 cameras with Panopticon app");
         
-        // Open handler to help with Panopticon
+        // Open handler window first so user can read the dialogue message
         const handWin = document.getElementById("handler-window");
         if (handWin) {
             handWin.classList.remove("hidden");
@@ -1441,7 +1602,18 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
         showChatTyping("handler-typing", true);
         setTimeout(() => {
             showChatTyping("handler-typing", false);
-            addChatMessage("handler-messages", "handler", "Handler", "Good work! I unlocked the Panopticon app. Click it on the desktop to see the Sector 4 cameras. Flash each camera to see what is inside.");
+            addChatMessage("handler-messages", "handler", "Handler", "Good work! I am unlocking the Panopticon app for you. Click it on the desktop to see the Sector 4 cameras. Flash each camera to see what is inside.");
+            
+            // Give user 4 seconds to read dialogue before unlocking camera app
+            setTimeout(() => {
+                const panIcon = document.getElementById("panopticon-icon");
+                if (panIcon) {
+                    panIcon.classList.remove("hidden");
+                    panIcon.classList.add("bounce-icon");
+                }
+                showToast("👁️ PANOPTICON: Sector 4 cameras are now available.", "success");
+                addEvidenceTask("survey_cams", "Look at Sector 4 cameras with Panopticon app");
+            }, 4000);
         }, 2000);
     }
 
@@ -1456,7 +1628,7 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
         }
     }
 
-    function flashCamera(camId) {
+        function flashCamera(camId) {
         const screen = document.getElementById(`cam-screen-${camId}`);
         const content = document.getElementById(`cam-content-${camId}`);
         const shadow = document.getElementById(`cam-shadow-${camId}`);
@@ -1467,6 +1639,9 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
         screen.classList.add("cam-lit");
         content.classList.remove("hidden");
         
+        if (camId === 3) {
+            cam3FlashCount++;
+        }
         shadowFlashCount++;
         let showShadow = false;
         let shadowClass = "";
@@ -1486,11 +1661,6 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
         } else if (shadowFlashCount >= 5) {
             showShadow = true;
             shadowClass = "shadow-here";
-            setTimeout(() => {
-                screen.innerHTML = `<div class="cam-content" style="color:var(--warning); font-size:12px; font-family:var(--font-mono); display:flex; align-items:center; justify-content:center; height:100%;">⚠️ CAM STATIC: LINK LOST</div>`;
-                btn.disabled = true;
-                playErrorBeep();
-            }, 3500);
         }
         
         if (showShadow) {
@@ -1501,20 +1671,52 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
             shadow.classList.add("hidden");
         }
         
+        // Cam 3 has whiteboard IP address: 104.244.42.1
+        // It goes static only after 5 flashes *of Cam 3* to ensure the user gets enough chances to read/type the IP
+        let shouldGoStatic = false;
+        if (camId === 3) {
+            if (cam3FlashCount >= 5) {
+                shouldGoStatic = true;
+            }
+        } else {
+            if (shadowFlashCount >= 5) {
+                shouldGoStatic = true;
+            }
+        }
+        
+        if (shouldGoStatic) {
+            setTimeout(() => {
+                screen.innerHTML = `<div class="cam-content" style="color:var(--warning); font-size:12px; font-family:var(--font-mono); display:flex; align-items:center; justify-content:center; height:100%;">⚠️ CAM STATIC: LINK LOST</div>`;
+                btn.disabled = true;
+                playErrorBeep();
+            }, 3500);
+        }
+        
         if (camId === 3 && !hasDiscoveredBypass) {
             hasDiscoveredBypass = true;
+            // If it is also the 3rd flash, delay the IP monologue to 7.5 seconds (7500ms) so it does not overlap with the shadow monologue
+            const ipDelay = (shadowFlashCount === 3) ? 7500 : 2500;
             setTimeout(() => {
-                showInnerMonologue("That IP on the whiteboard... and something about a bypass. I need to use the Remote Override tool.", 5000);
+                showInnerMonologue("That IP on the whiteboard is 104.244.42.1. But I still need a passcode and badge ID. Let me check the Incident Report or search the Database.", 15000);
                 completeEvidenceTask("survey_cams");
                 addEvidenceClue("Transmitter IP: 104.244.42.1");
-                addEvidenceClue("Bypass: Diagnostic ON, blank badge");
-                addEvidenceTask("override_lock", "Override the Sector 4 door lock");
-            }, 1500);
+                addEvidenceTask("find_bypass_notes", "Find door lock bypass instructions in archives/database");
+            }, ipDelay);
+        }
+        
+        // Track camera flashes to detect when all 4 are viewed
+        flashedCameras.add(camId);
+        if (flashedCameras.size === 4 && !flashedCameras.allFlashedDone) {
+            flashedCameras.allFlashedDone = true;
+            // after 2.5 seconds, slowly lower music to a moderate eerie volume (intensity 1)
+            setTimeout(() => {
+                setMusicIntensity(1);
+            }, 2500);
         }
         
         // Camera stays lit for 4 seconds so text/IP is readable
         setTimeout(() => {
-            if (shadowFlashCount < 5) {
+            if (!shouldGoStatic) {
                 screen.classList.remove("cam-lit");
                 content.classList.add("hidden");
                 shadow.classList.add("hidden");
@@ -1667,7 +1869,7 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
             } else {
                 clearInterval(interval);
                 
-                // Act 1 Completion: 10 seconds so user can read Sid's words
+                // Act 1 Completion: 5 seconds so user can read Sid's words
                 setTimeout(() => {
                     // Pause rotating reels
                     document.querySelectorAll(".reel").forEach(r => r.style.animationPlayState = "paused");
@@ -1680,7 +1882,7 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
                     // Stuck audio loop plays
                     playStuckAudioLoop();
                     
-                    // 3-second pause so user notices the stuck audio
+                    // 0.5-second pause so user notices the stuck audio
                     setTimeout(() => {
                         // Bounce mail icon & show badge
                         const mailIcon = document.getElementById("mail-desktop-icon");
@@ -1694,8 +1896,8 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
                         
                         // Advance story state to 1 (waiting for user to read mail)
                         storyState = 1;
-                    }, 3000);
-                }, 10000);
+                    }, 500);
+                }, 5000);
             }
         }, 3000);
     }
@@ -1710,7 +1912,7 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
         const mailIcon = document.getElementById("mail-desktop-icon");
         if (mailIcon) mailIcon.classList.remove("bounce-icon");
         
-        // 4-second warning toast before files start disappearing
+        // 3-second warning toast before files start disappearing
         showToast("⚠️ WARNING: Control is deleting your files!", "warning");
         
         setTimeout(() => {
@@ -1724,11 +1926,11 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
                 recycleIcon.classList.add("bounce-icon");
             }
             
-            // Start deleting files after warning
+            // Start deleting files 1 second after warning
             setTimeout(() => {
                 startDeletingFiles();
-            }, 2000);
-        }, 4000);
+            }, 1000);
+        }, 3000);
     }
 
     function startDeletingFiles() {
@@ -1736,21 +1938,28 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
         addFileToRecycleBin("sid_kaelen_chat.log", "Chat log between Sid and Dr. Kaelen.");
         
         let idx = 0;
-        const deleteInterval = setInterval(() => {
+        if (fileDeleteInterval) {
+            clearInterval(fileDeleteInterval);
+        }
+        fileDeleteInterval = setInterval(() => {
             if (idx < icons.length) {
                 const icon = icons[idx];
                 if (icon.id !== "recycle-desktop-icon") {
                     icon.classList.add("file-deleting");
                     playErrorBeep();
                     setTimeout(() => {
-                        icon.classList.add("hidden");
-                    }, 800);
+                        // Only hide if the file is still marked as deleting (i.e. not restored)
+                        if (icon.classList.contains("file-deleting")) {
+                            icon.classList.add("hidden");
+                        }
+                    }, 250);
                 }
                 idx++;
             } else {
-                clearInterval(deleteInterval);
+                clearInterval(fileDeleteInterval);
+                fileDeleteInterval = null;
             }
-        }, 3000);
+        }, 400);
     }
 
     // ─── REMOTE OVERRIDE BYPASS ──────────────────────────────────────────
@@ -1913,13 +2122,23 @@ Hurry, the monster is coming!
         mailSenderEl.textContent = `From: ${mail.sender}`;
         mailTextEl.textContent = typeof mail.text === "function" ? mail.text() : mail.text;
         
-        // Pacing delay: wait 10 seconds of reading time after opening Control email
+        // Hide choices container and sending status by default unless email3 and storyState 2.5
+        const mailChoicesContainer = document.getElementById("mail-choices-container");
+        const sendStatus = document.getElementById("mail-sending-status");
+        if (mailChoicesContainer) mailChoicesContainer.classList.add("hidden");
+        if (sendStatus) sendStatus.classList.add("hidden");
+        
+        if (mail.id === "email3" && storyState === 2.5) {
+            setupConfrontationMailReply();
+        }
+        
+        // Pacing delay: wait 8.5 seconds of reading time after opening Control email
         if (mail.id === "email2" && storyState === 1) {
             setTimeout(() => {
                 if (storyState === 1) {
                     triggerDrivePurge();
                 }
-            }, 10000);
+            }, 8500);
         }
     }
 
@@ -1931,20 +2150,24 @@ Hurry, the monster is coming!
     }
 
     function initializeStory() {
-        addEmailToInbox(storyEmails.email1);
+        // Populate folder explorer immediately
         populateExplorer();
         
         clearEvidenceBoard();
         addEvidenceTask("scrub_audio", "Open Audio Scrubber and tune Sid's audio");
         addEvidenceTask("uncover_lie", "Investigate missing agent anomalies");
         
+        // Wait 5 seconds before delivering the first email notification
         setTimeout(() => {
-            const mailWin = document.getElementById("mail-window");
-            if (mailWin) {
-                mailWin.classList.remove("hidden");
-                bringToFront(mailWin);
-            }
-        }, 600);
+            addEmailToInbox(storyEmails.email1);
+            showToast("📨 New Mail from Intranet.", "success");
+            
+            // Bounce mail icon & show badge so user knows there is a new email
+            const mailIcon = document.getElementById("mail-desktop-icon");
+            if (mailIcon) mailIcon.classList.add("bounce-icon");
+            const mailBadge = document.getElementById("mail-badge-icon");
+            if (mailBadge) mailBadge.classList.remove("hidden");
+        }, 5000);
     }
 
     // ─── CLIMAX SCENE TRIGGER (The PS1 Reality Shift) ────────────────────
@@ -1984,6 +2207,10 @@ Hurry, the monster is coming!
 
         alertBanner.classList.remove("hidden");
         trashBin.classList.remove("hidden");
+        
+        // Hide normal recycle bin icon to prevent overlapping with the glitched trash bin
+        const normalRecycle = document.getElementById("recycle-desktop-icon");
+        if (normalRecycle) normalRecycle.classList.add("hidden");
 
         fileSystem["/root/decrypted"]["Emergency_Sever.sys"] = "SEVER INTERFACE SCRIPT NODE 88";
         populateExplorer();
@@ -2027,24 +2254,36 @@ Hurry, the monster is coming!
         }, 1000);
     }
 
-    // Drag over Trash Bin logic
-    trashBin.addEventListener("dragover", (e) => {
-        e.preventDefault();
-        trashBin.style.backgroundColor = "rgba(213,0,0,0.2)";
-    });
+    // Drag over Trash Bin logic (Handles both standard and glitch recycle bin icons for maximum robustness)
+    [trashBin, document.getElementById("recycle-desktop-icon")].forEach(binEl => {
+        if (!binEl) return;
+        
+        binEl.addEventListener("dragover", (e) => {
+            e.preventDefault();
+            if (binEl.classList.contains("desktop-trash")) {
+                binEl.style.backgroundColor = "rgba(213,0,0,0.2)";
+            } else {
+                binEl.style.backgroundColor = "rgba(255,179,0,0.1)";
+            }
+        });
 
-    trashBin.addEventListener("dragleave", () => {
-        trashBin.style.backgroundColor = "rgba(213,0,0,0.05)";
-    });
+        binEl.addEventListener("dragleave", () => {
+            if (binEl.classList.contains("desktop-trash")) {
+                binEl.style.backgroundColor = "rgba(213,0,0,0.05)";
+            } else {
+                binEl.style.backgroundColor = "";
+            }
+        });
 
-    trashBin.addEventListener("drop", (e) => {
-        e.preventDefault();
-        const filename = e.dataTransfer.getData("text/plain");
-        if (filename === "Emergency_Sever.sys") {
-            resolveHackingInvasion();
-        } else {
-            playErrorBeep();
-        }
+        binEl.addEventListener("drop", (e) => {
+            e.preventDefault();
+            const filename = e.dataTransfer.getData("text/plain");
+            if (filename === "Emergency_Sever.sys") {
+                resolveHackingInvasion();
+            } else {
+                playErrorBeep();
+            }
+        });
     });
 
     severCable.addEventListener("click", () => {
@@ -2118,6 +2357,18 @@ Hurry, the monster is coming!
                     charIdx = 0;
                     setTimeout(typeEpilogue, 1000);
                 }
+            } else {
+                // All lines printed. Wait 1.5 seconds, fade out the screen, then reload to default state.
+                setTimeout(() => {
+                    const epilogueScreen = document.getElementById("epilogue-screen");
+                    if (epilogueScreen) {
+                        epilogueScreen.style.transition = "opacity 1.5s ease";
+                        epilogueScreen.style.opacity = "0";
+                    }
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 1500);
+                }, 1500);
             }
         }
         
@@ -2242,11 +2493,20 @@ Hurry, the monster is coming!
     desktopIcons.forEach(icon => {
         icon.addEventListener("click", () => {
             const targetWindowId = icon.getAttribute("data-window");
+            
+            // Guard: Panopticon Surveillance cannot be accessed before the Handler authorizes us in Act 3
+            if (targetWindowId === "panopticon-window" && storyState < 3) {
+                showToast("⚠️ ACCESS DENIED: Surveillance feeds encrypted. Awaiting Handler clearance.", "error");
+                playErrorBeep();
+                return;
+            }
+            
             const targetWin = document.getElementById(targetWindowId);
             if (targetWin) {
                 targetWin.classList.remove("hidden");
                 bringToFront(targetWin);
             }
+            icon.classList.remove("bounce-icon");
         });
     });
 

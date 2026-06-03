@@ -10,14 +10,7 @@
     <!-- CRT Scanline Screen Overlay for Retro Vibe -->
     <div class="crt-overlay"></div>
 
-    <!-- ═══════════════════ BRIEFING OVERLAY ═══════════════════ -->
-    <div id="briefing-overlay" class="hidden">
-        <div class="briefing-box">
-            <div class="briefing-header">ACUITY INTELLIGENCE — CLASSIFIED BRIEFING</div>
-            <div id="briefing-text"></div>
-            <span id="briefing-cursor" class="cursor-blink">█</span>
-        </div>
-    </div>
+
 
     <!-- ═══════════════════ INNER MONOLOGUE OVERLAY ═══════════════════ -->
     <div id="inner-monologue" class="hidden">
@@ -87,6 +80,22 @@
                 </div>
             </div>
 
+            <!-- 1.5 Case Briefing Screen (Prologue) -->
+            <div id="briefing-screen" class="screen-panel hidden" style="background: #000; display: flex; justify-content: center; align-items: center; z-index: 9000; width: 100%; height: 100%; position: absolute; top: 0; left: 0; transition: opacity 0.45s ease; box-sizing: border-box; padding: 20px;">
+                <div style="width: 440px; background: rgba(15, 10, 5, 0.95); border: 1px solid #FFAA00; padding: 30px; border-radius: 4px; box-shadow: 0 0 20px rgba(255,179,0,0.15); line-height: 1.6; font-family: 'Courier New', monospace; color: #FFAA00; box-sizing: border-box;">
+                    <h2 style="font-size: 15px; margin: 0 0 15px 0; color: #FFE082; text-shadow: 0 0 8px rgba(255,179,0,0.4); font-weight: bold; border-bottom: 1px solid rgba(255,179,0,0.2); padding-bottom: 8px; text-transform: uppercase; letter-spacing: 1px;">CASE BRIEFING</h2>
+                    <p style="font-size: 12.5px; color: rgba(255,255,255,0.85); margin: 0 0 20px 0; text-align: left; height: 110px; line-height: 1.6;" id="briefing-text"></p>
+                    <div style="font-size: 12px; color: #888; font-style: italic; margin-bottom: 25px;" id="briefing-signature">
+                        — Director
+                    </div>
+                    <div style="text-align: center;">
+                        <button id="briefing-btn" class="override-btn hidden" style="width: 100%; padding: 10px; font-family: 'Courier New', monospace; font-size: 11px; background: rgba(255,179,0,0.1); border: 1px solid #FFAA00; color: #FFAA00; cursor: pointer; transition: all 0.3s; text-transform: uppercase; font-weight: bold; letter-spacing: 1px;">
+                            Start Operation
+                        </button>
+                    </div>
+                </div>
+            </div>
+
             <!-- 2. Main Virtual Desktop Environment -->
             <div id="desktop" class="screen-panel hidden">
                 <!-- Upper Menu Bar -->
@@ -119,7 +128,7 @@
                 </div>
 
                 <!-- Permanently Fixed Evidence Board (Sticky Note Style) -->
-                <div class="sticky-note note-amber" style="top: 420px; right: 40px; width: 230px; transform: rotate(0.5deg); z-index: 5;">
+                <div class="sticky-note note-amber" style="top: 60px; right: 270px; width: 230px; transform: rotate(0.5deg); z-index: 5;">
                     <div class="note-header">📌 EVIDENCE BOARD — CASE: AGENT SID</div>
                     <div id="evidence-list" class="evidence-list" style="display:flex; flex-direction:column; gap:6px; margin-top:8px;">
                         <div class="evidence-empty">No objectives or evidence collected yet.</div>
@@ -162,13 +171,12 @@
                         <div class="icon-visual" id="handler-icon-gfx">💬</div>
                         <div class="icon-label">Handler Comms</div>
                     </div>
+                </div>
 
-
-
-                    <div class="desktop-icon hidden" id="panopticon-icon" data-window="panopticon-window">
-                        <div class="icon-visual">👁️</div>
-                        <div class="icon-label">Panopticon</div>
-                    </div>
+                <!-- Panopticon icon sits next to Mailbox icon, defined outside the main vertical grid -->
+                <div class="desktop-icon hidden" id="panopticon-icon" data-window="panopticon-window">
+                    <div class="icon-visual">👁️</div>
+                    <div class="icon-label">Panopticon</div>
                 </div>
 
                 <!-- Recycle Bin desktop icon (Positioned via CSS class) -->
@@ -428,12 +436,7 @@
                                 <div class="cam-label">CAM-01 — Server Room A</div>
                                 <div class="cam-screen cam-dark" id="cam-screen-1">
                                     <div class="cam-content hidden" id="cam-content-1">
-                                        <pre>
-  ╔══╗ ╔══╗ ╔══╗
-  ║▓▓║ ║▓▓║ ║▓▓║
-  ╚══╝ ╚══╝ ╚══╝
-  [SERVERS ONLINE]
-                                        </pre>
+                                        <img src="images/cam1.png" alt="Server Room" class="cam-image">
                                     </div>
                                     <div class="cam-shadow hidden" id="cam-shadow-1"></div>
                                 </div>
@@ -443,14 +446,7 @@
                                 <div class="cam-label">CAM-02 — Storage Bay</div>
                                 <div class="cam-screen cam-dark" id="cam-screen-2">
                                     <div class="cam-content hidden" id="cam-content-2">
-                                        <pre>
-  ┌─────────────┐
-  │  ID BADGE   │
-  │  AGENT SID  │
-  │  FIELD OPS  │
-  └─────────────┘
-  [DROPPED ON FLOOR]
-                                        </pre>
+                                        <img src="images/cam2.png" alt="ID Badge on Floor" class="cam-image">
                                     </div>
                                     <div class="cam-shadow hidden" id="cam-shadow-2"></div>
                                 </div>
@@ -460,14 +456,7 @@
                                 <div class="cam-label">CAM-03 — Control Room</div>
                                 <div class="cam-screen cam-dark" id="cam-screen-3">
                                     <div class="cam-content hidden" id="cam-content-3">
-                                        <pre>
-  WHITEBOARD:
-  ┌──────────────────┐
-  │  104.244.42.1    │
-  │  DIAGNOSTIC MODE │
-  │  BYPASS: BADGE=∅ │
-  └──────────────────┘
-                                        </pre>
+                                        <img src="images/cam3.png" alt="Whiteboard with IP" class="cam-image">
                                     </div>
                                     <div class="cam-shadow hidden" id="cam-shadow-3"></div>
                                 </div>
@@ -477,13 +466,7 @@
                                 <div class="cam-label">CAM-04 — Corridor B</div>
                                 <div class="cam-screen cam-dark" id="cam-screen-4">
                                     <div class="cam-content hidden" id="cam-content-4">
-                                        <pre>
-  ▐ ▌
-  ▐█▌
-  ▐ ▌  ← SEALED DOOR
-  ▐ ▌
-  ===
-                                        </pre>
+                                        <img src="images/cam4.png" alt="Dark Corridor" class="cam-image">
                                     </div>
                                     <div class="cam-shadow hidden" id="cam-shadow-4"></div>
                                 </div>
