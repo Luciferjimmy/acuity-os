@@ -4,6 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AcuityOS v3.0 - The Blackout Node</title>
+    <meta name="description" content="AcuityOS v3.0 - Decrypt files, restore audio logs, and survey Sector 4 cameras in this retro terminal diagnostic simulator.">
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
@@ -63,14 +64,14 @@
                         <!-- Boot Step A: Operator Name Entry -->
                         <div id="boot-step-name" class="login-prompt">
                             <span class="prompt-arrow">> ENTER OPERATOR ID: </span>
-                            <input type="text" id="agent-input" autofocus autocomplete="off" maxlength="15">
+                            <input type="text" id="agent-input" autofocus autocomplete="off" maxlength="15" aria-label="Operator ID Input">
                             <span class="blink-cursor">_</span>
                         </div>
 
                         <!-- Boot Step B: Hacking Password Prompt (Hidden initially) -->
                         <div id="boot-step-password" class="login-prompt hidden">
                             <span class="prompt-arrow">> SYSTEM PASSWORD: </span>
-                            <input type="password" id="password-input" autocomplete="off">
+                            <input type="password" id="password-input" autocomplete="off" aria-label="System Password Input">
                             <span class="blink-cursor">_</span>
                         </div>
 
@@ -249,7 +250,7 @@
                     <div class="window-content database-layout">
                         <div class="db-search-bar">
                             <span class="db-search-icon">🔎</span>
-                            <input type="text" id="db-search-input" placeholder="Search project codenames, locations, or employee dossiers..." autocomplete="off">
+                            <input type="text" id="db-search-input" placeholder="Search project codenames, locations, or employee dossiers..." autocomplete="off" aria-label="Search database profiles">
                         </div>
                         <div class="db-main-content">
                             <div class="db-sidebar">
@@ -289,12 +290,12 @@
 
                             <div class="scrubber-sliders">
                                 <div class="slider-row">
-                                    <label>FREQUENCY FILTER (kHz):</label>
+                                    <label for="slider-freq">FREQUENCY FILTER (kHz):</label>
                                     <input type="range" id="slider-freq" min="0" max="100" value="20" disabled>
                                     <span id="label-freq" class="val-label">2.0 kHz</span>
                                 </div>
                                 <div class="slider-row">
-                                    <label>STATIC ATTENUATION (dB):</label>
+                                    <label for="slider-gain">STATIC ATTENUATION (dB):</label>
                                     <input type="range" id="slider-gain" min="0" max="100" value="30" disabled>
                                     <span id="label-gain" class="val-label">-30 dB</span>
                                 </div>
@@ -314,15 +315,15 @@
                         <div class="override-panel">
                             <div class="override-desc">Remote Terminal Command Bridge. System handshake bypass protocol.</div>
                             <div class="form-row">
-                                <label>TARGET UPLINK IP:</label>
+                                <label for="override-ip">TARGET UPLINK IP:</label>
                                 <input type="text" id="override-ip" placeholder="000.000.00.0" autocomplete="off">
                             </div>
                             <div class="form-row">
-                                <label>ID BADGE SIGNATURE:</label>
+                                <label for="override-badge">ID BADGE SIGNATURE:</label>
                                 <input type="text" id="override-badge" placeholder="Clearance Key Identifier" autocomplete="off">
                             </div>
                             <div class="form-row">
-                                <label>SECURITY HANDSHAKE:</label>
+                                <label for="override-pass">SECURITY HANDSHAKE:</label>
                                 <input type="password" id="override-pass" placeholder="Authorization password" autocomplete="off">
                             </div>
                             <div class="override-actions">
@@ -347,7 +348,7 @@
                                 <span class="setting-desc">Enables local core bypass testing</span>
                             </div>
                             <label class="switch">
-                                <input type="checkbox" id="setting-diagnostic">
+                                <input type="checkbox" id="setting-diagnostic" aria-label="Toggle diagnostic lock mode">
                                 <span class="switch-slider"></span>
                             </label>
                         </div>
@@ -357,7 +358,7 @@
                                 <span class="setting-desc">Simulates magnetic screen sweeping</span>
                             </div>
                             <label class="switch">
-                                <input type="checkbox" checked disabled>
+                                <input type="checkbox" checked disabled aria-label="Toggle CRT de-gauss filter">
                                 <span class="switch-slider"></span>
                             </label>
                         </div>
