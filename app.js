@@ -1013,6 +1013,18 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
         }
     }
 
+    function stopScrubberAudio() {
+        if (scrubberInterval) {
+            clearInterval(scrubberInterval);
+            scrubberInterval = null;
+        }
+        document.querySelectorAll(".reel").forEach(r => r.style.animationPlayState = "paused");
+        isTapeScrubbing = false;
+        if (staticGainNode) {
+            staticGainNode.gain.setValueAtTime(0.0, audioCtx.currentTime);
+        }
+    }
+
     // ─── UTILITY HELPER SYSTEMS ──────────────────────────────────────────
     function showToast(text, type = "normal") {
         const container = document.getElementById("toast-container");
@@ -2484,6 +2496,10 @@ Hurry, the monster is coming!
                 if (tab) {
                     tab.classList.remove("active");
                 }
+                
+                if (win.id === "scrubber-window") {
+                    stopScrubberAudio();
+                }
             });
         }
     });
@@ -2505,6 +2521,12 @@ Hurry, the monster is coming!
             if (targetWin) {
                 targetWin.classList.remove("hidden");
                 bringToFront(targetWin);
+                
+                // Resume scrubber audio if window is opened
+                if (targetWindowId === "scrubber-window" && isWavLoaded && !hasClearedAudio) {
+                    startTapePlay();
+                    checkAudioAlignment();
+                }
             }
             icon.classList.remove("bounce-icon");
         });
@@ -2519,9 +2541,20 @@ Hurry, the monster is coming!
                 if (targetWin.classList.contains("hidden")) {
                     targetWin.classList.remove("hidden");
                     bringToFront(targetWin);
+                    
+                    // Resume scrubber audio if tab opens it
+                    if (targetWindowId === "scrubber-window" && isWavLoaded && !hasClearedAudio) {
+                        startTapePlay();
+                        checkAudioAlignment();
+                    }
                 } else if (targetWin.classList.contains("active-window")) {
                     targetWin.classList.add("hidden");
                     tab.classList.remove("active");
+                    
+                    // Stop scrubber audio on minimize
+                    if (targetWindowId === "scrubber-window") {
+                        stopScrubberAudio();
+                    }
                 } else {
                     bringToFront(targetWin);
                 }
