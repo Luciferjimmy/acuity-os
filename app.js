@@ -10,6 +10,19 @@ document.addEventListener("DOMContentLoaded", () => {
     let staticGainNode = null;
     let heartbeatInterval = null;
 
+    // ─── STATED GAME ENGINE VARIABLES ──────────────────────────────────────
+    let storyState = 0;
+    let agentName = "GUEST";
+    let evidenceList = [];
+    let recycleFiles = [];
+    let shadowFlashCount = 0;
+    let hasDiscoveredBypass = false;
+    let handlerInfoAsked = { deleted: false, Ouroboros: false, Kaelen: false };
+    let imposterAskedId = false;
+    let imposterAskedColor = false;
+    let isClimaxActive = false;
+
+
     function initAudio() {
         if (!audioCtx) {
             audioCtx = new (window.AudioContext || window.webkitAudioContext)();
@@ -213,7 +226,7 @@ document.addEventListener("DOMContentLoaded", () => {
         // Master gain for the entire music bus
         musicMasterGain = audioCtx.createGain();
         musicMasterGain.gain.setValueAtTime(0.0, audioCtx.currentTime);
-        musicMasterGain.gain.linearRampToValueAtTime(0.035, audioCtx.currentTime + 3);
+        musicMasterGain.gain.linearRampToValueAtTime(0.07, audioCtx.currentTime + 3);
         musicMasterGain.connect(audioCtx.destination);
 
         // --- Dark Drone Pad Layer (stacked detuned saws) ---
@@ -319,10 +332,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const time = audioCtx.currentTime;
 
         // Scale master volume with intensity
-        const volumes = [0.035, 0.055, 0.09, 0.16];
+        const volumes = [0.07, 0.10, 0.15, 0.25];
         if (musicMasterGain) {
             musicMasterGain.gain.cancelScheduledValues(time);
-            musicMasterGain.gain.linearRampToValueAtTime(volumes[level] || 0.035, time + 1.5);
+            musicMasterGain.gain.linearRampToValueAtTime(volumes[level] || 0.07, time + 1.5);
         }
 
         // Open filter cutoff wider = darker, more harmonics
@@ -679,7 +692,7 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
   <tr><td class="label">Clearance:</td><td>Level 2 (Field)</td></tr>
   <tr><td class="label">Status:</td><td>LINK LOST</td></tr>
 </table>`,
-            notes: "Left warning sticky notes regarding the Emergency Sever Cable below the terminal desk."
+            notes: "Sign-off ID: Always uses #8841. Note: Diagnosed with partial colorblindness. Left warning sticky notes regarding the Emergency Sever Cable below the terminal desk."
         }
     };
 
@@ -884,13 +897,756 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
         }
     }
 
+    // ─── UTILITY HELPER SYSTEMS ──────────────────────────────────────────
+    function showToast(text, type = "normal") {
+        const container = document.getElementById("toast-container");
+        if (!container) return;
+
+        const toast = document.createElement("div");
+        toast.className = `toast-item ${type === "warning" ? "toast-warning" : type === "success" ? "toast-success" : type === "clue" ? "toast-clue" : ""}`;
+        toast.textContent = text;
+        container.appendChild(toast);
+
+        setTimeout(() => {
+            toast.remove();
+        }, 4000);
+    }
+
+    function showInnerMonologue(text, duration = 4000, callback = null) {
+        const overlay = document.getElementById("inner-monologue");
+        const textBox = document.getElementById("monologue-text");
+        if (!overlay || !textBox) return;
+
+        textBox.textContent = text;
+        overlay.classList.remove("hidden");
+
+        setTimeout(() => {
+            overlay.classList.add("hidden");
+            if (callback) callback();
+        }, duration);
+    }
+
+    // ─── EVIDENCE BOARD SYSTEM ───────────────────────────────────────────
+    function updateEvidenceBoard() {
+        const evidenceContainer = document.getElementById("evidence-list");
+        if (!evidenceContainer) return;
+        
+        if (evidenceList.length === 0) {
+            evidenceContainer.innerHTML = `<div class="evidence-empty">No objectives or evidence collected yet.</div>`;
+            return;
+        }
+
+        evidenceContainer.innerHTML = "";
+        evidenceList.forEach(item => {
+            if (item.type === "task") {
+                const taskDiv = document.createElement("div");
+                taskDiv.className = `evidence-task ${item.completed ? "completed" : ""} ${item.emergency ? "emergency" : ""}`;
+                taskDiv.id = `evidence-task-${item.id}`;
+                
+                const checkSpan = document.createElement("span");
+                checkSpan.className = "task-check";
+                checkSpan.textContent = item.completed ? "☑" : "☐";
+                
+                const textSpan = document.createElement("span");
+                textSpan.className = "task-text";
+                textSpan.textContent = item.text;
+                
+                taskDiv.appendChild(checkSpan);
+                taskDiv.appendChild(textSpan);
+                evidenceContainer.appendChild(taskDiv);
+            } else if (item.type === "clue") {
+                const clueDiv = document.createElement("div");
+                clueDiv.className = "evidence-clue";
+                clueDiv.textContent = item.text;
+                evidenceContainer.appendChild(clueDiv);
+            }
+        });
+    }
+
+    function addEvidenceTask(id, text, emergency = false) {
+        if (evidenceList.some(e => e.id === id)) return;
+        evidenceList.push({ id, type: "task", text, completed: false, emergency });
+        updateEvidenceBoard();
+    }
+
+    function completeEvidenceTask(id) {
+        const item = evidenceList.find(e => e.id === id);
+        if (item) {
+            item.completed = true;
+            updateEvidenceBoard();
+        }
+    }
+
+    function addEvidenceClue(text) {
+        evidenceList.push({ type: "clue", text });
+        updateEvidenceBoard();
+    }
+
+    function clearEvidenceBoard() {
+        evidenceList = [];
+        updateEvidenceBoard();
+    }
+
+    // ─── STUCK AUDIO LOOP ────────────────────────────────────────────────
+    let stuckAudioInterval = null;
+    function playStuckAudioLoop() {
+        initAudio();
+        if (!audioCtx) return;
+        
+        stuckAudioInterval = setInterval(() => {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gainNode = audioCtx.createGain();
+            
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(140 + Math.random() * 20, audioCtx.currentTime);
+            
+            gainNode.gain.setValueAtTime(0.02, audioCtx.currentTime);
+            gainNode.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + 0.15);
+            
+            osc.connect(gainNode);
+            gainNode.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.18);
+        }, 200);
+    }
+    
+    function stopStuckAudioLoop() {
+        if (stuckAudioInterval) {
+            clearInterval(stuckAudioInterval);
+            stuckAudioInterval = null;
+        }
+    }
+
+    // ─── ALARM SIREN ─────────────────────────────────────────────────────
+    let alarmSirenInterval = null;
+    function playAlarmSiren() {
+        initAudio();
+        if (!audioCtx) return;
+        
+        let high = true;
+        alarmSirenInterval = setInterval(() => {
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.type = "sawtooth";
+            osc.frequency.setValueAtTime(high ? 550 : 440, audioCtx.currentTime);
+            
+            gain.gain.setValueAtTime(0.04, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0.0, audioCtx.currentTime + 0.55);
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.6);
+            high = !high;
+        }, 600);
+    }
+    
+    function stopAlarmSiren() {
+        if (alarmSirenInterval) {
+            clearInterval(alarmSirenInterval);
+            alarmSirenInterval = null;
+        }
+    }
+
+    // ─── RECYCLE BIN MECHANIC ─────────────────────────────────────────────
+    function addFileToRecycleBin(filename, desc) {
+        if (recycleFiles.some(f => f.name === filename)) return;
+        recycleFiles.push({ name: filename, desc: desc, restored: false });
+        renderRecycleBin();
+    }
+    
+    function renderRecycleBin() {
+        const recycleList = document.getElementById("recycle-file-list");
+        if (!recycleList) return;
+        
+        const activeFiles = recycleFiles.filter(f => !f.restored);
+        
+        if (activeFiles.length === 0) {
+            recycleList.innerHTML = `<div class="recycle-empty">Recycle Bin is empty.</div>`;
+            return;
+        }
+        
+        recycleList.innerHTML = "";
+        activeFiles.forEach(f => {
+            const item = document.createElement("div");
+            item.className = "recycle-file-item";
+            
+            const nameSpan = document.createElement("span");
+            nameSpan.className = "recycle-file-name";
+            nameSpan.textContent = `📄 ${f.name} - ${f.desc}`;
+            
+            const restoreBtn = document.createElement("button");
+            restoreBtn.className = "recycle-restore-btn";
+            restoreBtn.textContent = "Restore";
+            restoreBtn.onclick = () => {
+                playTapeClick();
+                f.restored = true;
+                if (f.name === "sid_kaelen_chat.log") {
+                    restoreKaelenChatLog();
+                }
+            };
+            
+            item.appendChild(nameSpan);
+            item.appendChild(restoreBtn);
+            recycleList.appendChild(item);
+        });
+    }
+
+    function restoreAllDesktopFiles() {
+        const icons = document.querySelectorAll(".desktop-grid .desktop-icon");
+        icons.forEach(icon => {
+            icon.classList.remove("file-deleting");
+            icon.classList.remove("hidden");
+        });
+        playSuccessBeep();
+    }
+
+    function restoreKaelenChatLog() {
+        restoreAllDesktopFiles();
+        renderRecycleBin();
+        stopAlarmSiren();
+        
+        const chatLogContent = `💬 CHAT LOG: SID & KAELEN
+==================================
+Sid: I am in the basement. Control told me to go here.
+Kaelen: No! Control is bad. He is running loops on people.
+Sid: Control knows about this?
+Kaelen: Control MADE this. Be very careful, Sid.`;
+        
+        openFileViewer("sid_kaelen_chat.log", chatLogContent);
+        showToast("🔓 File sid_kaelen_chat.log restored.", "success");
+        addEvidenceClue("Sid was sent to Sector 4 by Control");
+        
+        // Wait 20 seconds so user can read the restored chat log
+        setTimeout(() => {
+            triggerCoverUpMonologue();
+        }, 20000);
+    }
+
+    function triggerCoverUpMonologue() {
+        showInnerMonologue("Wait... Control sent Sid there. But Control said Sid ran away. Control lied to me.", 7000, () => {
+            // After monologue fades, deliver Control's second email with confrontation options
+            setTimeout(() => {
+                addEmailToInbox(storyEmails.email3);
+                showToast("📨 New warning mail from Control.", "warning");
+                
+                // Bounce mail icon so user knows to check mail
+                const mailIcon = document.getElementById("mail-desktop-icon");
+                if (mailIcon) mailIcon.classList.add("bounce-icon");
+                const mailBadge = document.getElementById("mail-badge-icon");
+                if (mailBadge) mailBadge.classList.remove("hidden");
+                
+                // Open the mail window and show Control's email with reply options
+                const mailWin = document.getElementById("mail-window");
+                if (mailWin) {
+                    mailWin.classList.remove("hidden");
+                    bringToFront(mailWin);
+                }
+                
+                // After user sees the email, start the confrontation rounds via mail reply
+                storyState = 2.5; // between Act 2 and Act 3
+                confrontationRound = 0;
+                setupConfrontationMailReply();
+            }, 2000);
+        });
+    }
+
+    // ─── CONTROL CONFRONTATION (Mail Reply Choices) ─────────────────────
+    let confrontationRound = 0;
+    const confrontationScript = [
+        {
+            control: "Drive wiped. Is there anything else?",
+            options: [
+                "I restored a file. Sid did not run away.",
+                "You sent Sid to Sector 4. Why did you do that?",
+                "Who is Dr. Kaelen?"
+            ]
+        },
+        {
+            control: "That file is bad data. Do not read it.",
+            options: [
+                "The chat log says YOU built Ouroboros.",
+                "What is really inside Sector 4?",
+                "I am going to read all of Sid's files."
+            ]
+        },
+        {
+            control: "Agent, I am telling you to stop right now.",
+            options: [
+                "I do not listen to liars.",
+                "What are you hiding from me?",
+                "Sid is trapped and you know it."
+            ]
+        },
+        {
+            control: "You are making a big mistake.",
+            options: [
+                "The mistake was trusting you.",
+                "I am going to find Sid by myself.",
+                "..."
+            ]
+        },
+        {
+            control: "...Fine. But whatever you find down there — do not say I did not warn you.",
+            options: null  // No more options — Control goes silent
+        }
+    ];
+
+    function setupConfrontationMailReply() {
+        // Show reply options inside the mail body
+        const mailChoicesContainer = document.getElementById("mail-choices-container");
+        if (!mailChoicesContainer || confrontationRound >= confrontationScript.length) return;
+        
+        const round = confrontationScript[confrontationRound];
+        
+        if (!round.options) {
+            // Final round — no more options, Control goes silent
+            mailChoicesContainer.classList.add("hidden");
+            showInnerMonologue("I am alone now. Time to find out what Ouroboros really is.", 6000, () => {
+                addEvidenceClue("Control is lying about everything");
+                completeEvidenceTask("uncover_lie");
+                triggerAct3Panopticon();
+            });
+            return;
+        }
+        
+        const buttons = [
+            document.getElementById("mail-choice-1"),
+            document.getElementById("mail-choice-2"),
+            document.getElementById("mail-choice-3")
+        ];
+        
+        mailChoicesContainer.classList.remove("hidden");
+        
+        round.options.forEach((optText, idx) => {
+            if (idx < buttons.length) {
+                const btn = buttons[idx];
+                btn.textContent = optText;
+                btn.classList.remove("hidden");
+                btn.onclick = () => {
+                    playTypingSound();
+                    
+                    // Show sending status
+                    const sendStatus = document.getElementById("mail-sending-status");
+                    if (sendStatus) sendStatus.classList.remove("hidden");
+                    mailChoicesContainer.classList.add("hidden");
+                    
+                    // Player's reply appears in mail text area
+                    const mailText = document.getElementById("mail-text");
+                    if (mailText) {
+                        mailText.textContent += `\n\n--- YOUR REPLY ---\n${optText}`;
+                    }
+                    
+                    confrontationRound++;
+                    
+                    // After a delay, Control replies
+                    setTimeout(() => {
+                        if (sendStatus) sendStatus.classList.add("hidden");
+                        
+                        if (confrontationRound < confrontationScript.length) {
+                            const nextRound = confrontationScript[confrontationRound];
+                            if (mailText) {
+                                mailText.textContent += `\n\n--- CONTROL REPLY ---\n${nextRound.control}`;
+                            }
+                            
+                            // Show next round options after reading delay
+                            setTimeout(() => {
+                                setupConfrontationMailReply();
+                            }, 3000);
+                        }
+                    }, 2000);
+                };
+            }
+        });
+    }
+
+    // ─── HANDLER CHOICE & DIALOG SYSTEM ──────────────────────────────────
+    function addChatMessage(containerId, senderType, senderName, text) {
+        const container = document.getElementById(containerId);
+        if (!container) return;
+
+        const bubble = document.createElement("div");
+        bubble.className = `chat-bubble from-${senderType}`;
+        
+        const senderDiv = document.createElement("div");
+        senderDiv.className = "chat-sender";
+        senderDiv.textContent = senderName.toUpperCase();
+        
+        bubble.appendChild(senderDiv);
+        bubble.appendChild(document.createTextNode(text));
+        
+        container.appendChild(bubble);
+        container.scrollTop = container.scrollHeight;
+        
+        playTypingSound();
+    }
+
+    function showChatTyping(indicatorId, show = true) {
+        const indicator = document.getElementById(indicatorId);
+        if (indicator) {
+            if (show) {
+                indicator.classList.remove("hidden");
+            } else {
+                indicator.classList.add("hidden");
+            }
+        }
+    }
+
+    function showHandlerChoices(choices, onSelect) {
+        const container = document.getElementById("handler-choices-container");
+        if (!container) return;
+
+        const buttons = [
+            document.getElementById("handler-choice-1"),
+            document.getElementById("handler-choice-2"),
+            document.getElementById("handler-choice-3")
+        ];
+
+        buttons.forEach(btn => {
+            btn.classList.add("hidden");
+            btn.onclick = null;
+        });
+
+        if (!choices || choices.length === 0) {
+            container.classList.add("hidden");
+            return;
+        }
+
+        container.classList.remove("hidden");
+
+        choices.forEach((choice, idx) => {
+            if (idx < buttons.length) {
+                const btn = buttons[idx];
+                btn.textContent = choice.text;
+                btn.classList.remove("hidden");
+                btn.onclick = () => {
+                    playTypingSound();
+                    if (!choice.repeatable) {
+                        container.classList.add("hidden");
+                    }
+                    onSelect(choice);
+                };
+            }
+        });
+    }
+
+    function showImposterChoices(choices, onSelect) {
+        const container = document.getElementById("imposter-choices-container");
+        if (!container) return;
+
+        const buttons = [
+            document.getElementById("imposter-choice-1"),
+            document.getElementById("imposter-choice-2"),
+            document.getElementById("imposter-choice-3")
+        ];
+
+        buttons.forEach(btn => {
+            btn.classList.add("hidden");
+            btn.onclick = null;
+        });
+
+        if (!choices || choices.length === 0) {
+            container.classList.add("hidden");
+            return;
+        }
+
+        container.classList.remove("hidden");
+
+        choices.forEach((choice, idx) => {
+            if (idx < buttons.length) {
+                const btn = buttons[idx];
+                btn.textContent = choice.text;
+                btn.classList.remove("hidden");
+                btn.onclick = () => {
+                    playTypingSound();
+                    container.classList.add("hidden");
+                    onSelect(choice);
+                };
+            }
+        });
+    }
+
+    function displayAct2HandlerChoices() {
+        // Handler is now available as a help resource — user can ask any question
+        const choices = [];
+        if (!handlerInfoAsked.deleted) {
+            choices.push({ id: "deleted", text: "Why are my files being deleted?", repeatable: true });
+        }
+        if (!handlerInfoAsked.Ouroboros) {
+            choices.push({ id: "Ouroboros", text: "What is Project Ouroboros?", repeatable: true });
+        }
+        if (!handlerInfoAsked.Kaelen) {
+            choices.push({ id: "Kaelen", text: "Who is Dr. Kaelen?", repeatable: true });
+        }
+
+        if (choices.length === 0) {
+            // All questions asked — auto-proceed
+            showHandlerChoices([], null);
+            return;
+        }
+
+        showHandlerChoices(choices, (selected) => {
+            addChatMessage("handler-messages", "player", agentName, selected.text);
+            
+            showChatTyping("handler-typing", true);
+            handlerInfoAsked[selected.id] = true;
+            
+            let reply = "";
+            if (selected.id === "deleted") {
+                reply = "Control is deleting files to hide the truth. He does not want you to know what happened to Sid.";
+            } else if (selected.id === "Ouroboros") {
+                reply = "Ouroboros is a secret project. They are copying people's minds into the computer. It runs in loops forever.";
+            } else if (selected.id === "Kaelen") {
+                reply = "Dr. Kaelen is the engineer who built the system. He found out Control was lying and tried to stop it. Now Kaelen is gone too.";
+            }
+            
+            setTimeout(() => {
+                showChatTyping("handler-typing", false);
+                addChatMessage("handler-messages", "handler", "Handler", reply);
+                
+                setTimeout(() => {
+                    displayAct2HandlerChoices();
+                }, 1500);
+            }, 1500);
+        });
+    }
+
+    // ─── ACT 3 PANOPTICON SURVEILLANCE ───────────────────────────────────
+    function triggerAct3Panopticon() {
+        showHandlerChoices([], null);
+        storyState = 3;
+        setMusicIntensity(2);
+        
+        // Unlock Panopticon app
+        const panIcon = document.getElementById("panopticon-icon");
+        if (panIcon) {
+            panIcon.classList.remove("hidden");
+            panIcon.classList.add("bounce-icon");
+        }
+        
+        showToast("👁️ PANOPTICON: Sector 4 cameras are now available.", "success");
+        
+        completeEvidenceTask("scrub_audio");
+        addEvidenceTask("survey_cams", "Look at Sector 4 cameras with Panopticon app");
+        
+        // Open handler to help with Panopticon
+        const handWin = document.getElementById("handler-window");
+        if (handWin) {
+            handWin.classList.remove("hidden");
+            bringToFront(handWin);
+        }
+        showChatTyping("handler-typing", true);
+        setTimeout(() => {
+            showChatTyping("handler-typing", false);
+            addChatMessage("handler-messages", "handler", "Handler", "Good work! I unlocked the Panopticon app. Click it on the desktop to see the Sector 4 cameras. Flash each camera to see what is inside.");
+        }, 2000);
+    }
+
+    function setupPanopticon() {
+        for (let i = 1; i <= 4; i++) {
+            const btn = document.getElementById(`cam-flash-${i}`);
+            if (btn) {
+                btn.addEventListener("click", () => {
+                    flashCamera(i);
+                });
+            }
+        }
+    }
+
+    function flashCamera(camId) {
+        const screen = document.getElementById(`cam-screen-${camId}`);
+        const content = document.getElementById(`cam-content-${camId}`);
+        const shadow = document.getElementById(`cam-shadow-${camId}`);
+        const btn = document.getElementById(`cam-flash-${camId}`);
+        
+        playTapeClick();
+        btn.disabled = true;
+        screen.classList.add("cam-lit");
+        content.classList.remove("hidden");
+        
+        shadowFlashCount++;
+        let showShadow = false;
+        let shadowClass = "";
+        
+        if (shadowFlashCount === 2) {
+            showShadow = true;
+            shadowClass = "shadow-far";
+        } else if (shadowFlashCount === 3) {
+            showShadow = true;
+            shadowClass = "shadow-mid";
+            setTimeout(() => {
+                showInnerMonologue("What is that thing? It moved. It is moving between the cameras.", 5000);
+            }, 1200);
+        } else if (shadowFlashCount === 4) {
+            showShadow = true;
+            shadowClass = "shadow-close";
+        } else if (shadowFlashCount >= 5) {
+            showShadow = true;
+            shadowClass = "shadow-here";
+            setTimeout(() => {
+                screen.innerHTML = `<div class="cam-content" style="color:var(--warning); font-size:12px; font-family:var(--font-mono); display:flex; align-items:center; justify-content:center; height:100%;">⚠️ CAM STATIC: LINK LOST</div>`;
+                btn.disabled = true;
+                playErrorBeep();
+            }, 3500);
+        }
+        
+        if (showShadow) {
+            shadow.textContent = "👤";
+            shadow.className = `cam-shadow ${shadowClass}`;
+            shadow.classList.remove("hidden");
+        } else {
+            shadow.classList.add("hidden");
+        }
+        
+        if (camId === 3 && !hasDiscoveredBypass) {
+            hasDiscoveredBypass = true;
+            setTimeout(() => {
+                showInnerMonologue("That IP on the whiteboard... and something about a bypass. I need to use the Remote Override tool.", 5000);
+                completeEvidenceTask("survey_cams");
+                addEvidenceClue("Transmitter IP: 104.244.42.1");
+                addEvidenceClue("Bypass: Diagnostic ON, blank badge");
+                addEvidenceTask("override_lock", "Override the Sector 4 door lock");
+            }, 1500);
+        }
+        
+        // Camera stays lit for 4 seconds so text/IP is readable
+        setTimeout(() => {
+            if (shadowFlashCount < 5) {
+                screen.classList.remove("cam-lit");
+                content.classList.add("hidden");
+                shadow.classList.add("hidden");
+                btn.disabled = false;
+            }
+        }, 4000);
+    }
+
+    // ─── ACT 5 IMPOSTER CHAT ─────────────────────────────────────────────
+    function triggerAct5Imposter() {
+        storyState = 5;
+        const impWin = document.getElementById("imposter-window");
+        if (impWin) {
+            impWin.classList.remove("hidden");
+            bringToFront(impWin);
+        }
+        
+        showToast("🚨 LIVE LINK: Direct channel with Agent Sid opened.", "warning");
+        addEvidenceTask("make_contact", "Investigate direct channel with Agent Sid");
+        
+        showChatTyping("imposter-typing", true);
+        setTimeout(() => {
+            showChatTyping("imposter-typing", false);
+            addChatMessage("imposter-messages", "imposter", "Sid", "You did it! I'm through the door. Thank God.");
+            
+            showChatTyping("imposter-typing", true);
+            setTimeout(() => {
+                showChatTyping("imposter-typing", false);
+                addChatMessage("imposter-messages", "imposter", "Sid", "Listen, I need you to sync our terminals so I can upload the Ouroboros files. Run this command: sync_node -admin");
+                
+                showImposterInitialChoices();
+            }, 1500);
+        }, 1500);
+    }
+    
+    function showImposterInitialChoices() {
+        const choices = [
+            { id: "sync", text: "Running it now." },
+            { id: "verify", text: "Wait — how do I know it's really you?" },
+            { id: "wrong", text: "Something feels wrong." }
+        ];
+        
+        showImposterChoices(choices, (selected) => {
+            addChatMessage("imposter-messages", "player", agentName, selected.text);
+            
+            if (selected.id === "sync") {
+                showChatTyping("imposter-typing", true);
+                setTimeout(() => {
+                    showChatTyping("imposter-typing", false);
+                    addChatMessage("imposter-messages", "imposter", "Sid", "Thank you for the bridge, Agent.");
+                    
+                    setTimeout(() => {
+                        triggerClimaxBreach(20);
+                    }, 1000);
+                }, 1500);
+            } else {
+                showInnerMonologue("Something is wrong. Sid is typing too perfect. I should check his name in the Database.", 5000, () => {
+                    showImposterQuestionChoices();
+                });
+            }
+        });
+    }
+    
+    function showImposterQuestionChoices() {
+        const choices = [];
+        if (!imposterAskedId) {
+            choices.push({ id: "ask_id", text: "What is your sign-off ID number?" });
+        }
+        if (!imposterAskedColor) {
+            choices.push({ id: "ask_color", text: "What color is the door in Sector 4?" });
+        }
+        
+        if (imposterAskedId || imposterAskedColor) {
+            choices.push({ id: "accuse", text: "You are NOT Sid. You are the thing from the cameras." });
+        } else {
+            choices.push({ id: "ask_prove", text: "Prove that you are really Sid." });
+        }
+        
+        showImposterChoices(choices, (selected) => {
+            addChatMessage("imposter-messages", "player", agentName, selected.text);
+            
+            showChatTyping("imposter-typing", true);
+            setTimeout(() => {
+                showChatTyping("imposter-typing", false);
+                
+                if (selected.id === "ask_id") {
+                    imposterAskedId = true;
+                    addChatMessage("imposter-messages", "imposter", "Sid", "Oh, it is #7720. Why do you ask?");
+                    showInnerMonologue("The database says Sid's ID is #8841. This is wrong.", 4000);
+                    setTimeout(showImposterQuestionChoices, 5000);
+                } else if (selected.id === "ask_color") {
+                    imposterAskedColor = true;
+                    addChatMessage("imposter-messages", "imposter", "Sid", "The door is green. Now please, hurry and sync!");
+                    showInnerMonologue("Sid cannot see colors. He would never say 'green'.", 4000);
+                    setTimeout(showImposterQuestionChoices, 5000);
+                } else if (selected.id === "ask_prove") {
+                    addChatMessage("imposter-messages", "imposter", "Sid", "I do not have time for this. Just sync now!");
+                    setTimeout(showImposterQuestionChoices, 1000);
+                } else if (selected.id === "accuse") {
+                    addChatMessage("imposter-messages", "anomaly", "???", "You are smart, Agent. But it does not matter.");
+                    showChatTyping("imposter-typing", true);
+                    setTimeout(() => {
+                        showChatTyping("imposter-typing", false);
+                        addChatMessage("imposter-messages", "anomaly", "???", "I am already inside your computer.");
+                        showChatTyping("imposter-typing", true);
+                        setTimeout(() => {
+                            showChatTyping("imposter-typing", false);
+                            addChatMessage("imposter-messages", "anomaly", "???", "I have been here since you turned it on.");
+                            showChatTyping("imposter-typing", true);
+                            setTimeout(() => {
+                                showChatTyping("imposter-typing", false);
+                                addChatMessage("imposter-messages", "anomaly", "???", "CYCLE 14. LET ME IN.");
+                                
+                                setTimeout(() => {
+                                    document.getElementById("imposter-window").classList.add("hidden");
+                                    triggerClimaxBreach(30);
+                                }, 2000);
+                            }, 1000);
+                        }, 1000);
+                    }, 1000);
+                }
+            }, 1500);
+        });
+    }
+
+    // ─── AUDIO SCRUBBER COMPLETION PACING ─────────────────────────────────
     function triggerSidDialogue() {
-        // Output dialogue text progressively inside the scrubber box
         const textLogs = [
             "🔊 LOG CLEAR: Agent Sid -- Sector 4 server basement.",
-            "\"The servers down here... they aren't storing data. They are storing time.\"",
-            "\"I found the central node, but the door is locked by a biometric handshake.\"",
-            "\"I'm uploading the node's server logs to you. Find the logic gap. I'm running out of...\""
+            "\"The servers down here... they are not storing data. They are storing time.\"",
+            "\"I found the main computer, but the door is locked.\"",
+            "\"I am sending the logs. Find the mistake. I am running out of...\""
         ];
 
         let index = 0;
@@ -911,20 +1667,93 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
             } else {
                 clearInterval(interval);
                 
-                // Advance story state: Audio has been scrubbed
-                if (storyState === 0) {
-                    storyState = 1;
-                    setMusicIntensity(1); // 🎵 Raise tension
-                    // Deliver database and incident report email
+                // Act 1 Completion: 10 seconds so user can read Sid's words
+                setTimeout(() => {
+                    // Pause rotating reels
+                    document.querySelectorAll(".reel").forEach(r => r.style.animationPlayState = "paused");
+                    isTapeScrubbing = false;
+                    if (scrubberInterval) {
+                        clearInterval(scrubberInterval);
+                        scrubberInterval = null;
+                    }
+                    
+                    // Stuck audio loop plays
+                    playStuckAudioLoop();
+                    
+                    // 3-second pause so user notices the stuck audio
                     setTimeout(() => {
+                        // Bounce mail icon & show badge
+                        const mailIcon = document.getElementById("mail-desktop-icon");
+                        if (mailIcon) mailIcon.classList.add("bounce-icon");
+                        const mailBadge = document.getElementById("mail-badge-icon");
+                        if (mailBadge) mailBadge.classList.remove("hidden");
+                        
+                        // Deliver Control Cover-up email
                         addEmailToInbox(storyEmails.email2);
-                    }, 2000);
-                }
+                        showToast("📨 New Mail from Control.", "success");
+                        
+                        // Advance story state to 1 (waiting for user to read mail)
+                        storyState = 1;
+                    }, 3000);
+                }, 10000);
             }
         }, 3000);
     }
 
-    // ─── REMOTE OVERRIDE PORTAL & DIAGNOSTIC MODES ─────────────────────────
+    // ─── ACT 2 PURGE RACE ─────────────────────────────────────────────────
+    function triggerDrivePurge() {
+        storyState = 2;
+        setMusicIntensity(1);
+        
+        stopStuckAudioLoop();
+        
+        const mailIcon = document.getElementById("mail-desktop-icon");
+        if (mailIcon) mailIcon.classList.remove("bounce-icon");
+        
+        // 4-second warning toast before files start disappearing
+        showToast("⚠️ WARNING: Control is deleting your files!", "warning");
+        
+        setTimeout(() => {
+            showToast("🚨 FILES ARE BEING DELETED! Open the Recycle Bin!", "warning");
+            playAlarmSiren();
+            
+            // Show recycle bin icon
+            const recycleIcon = document.getElementById("recycle-desktop-icon");
+            if (recycleIcon) {
+                recycleIcon.classList.remove("hidden");
+                recycleIcon.classList.add("bounce-icon");
+            }
+            
+            // Start deleting files after warning
+            setTimeout(() => {
+                startDeletingFiles();
+            }, 2000);
+        }, 4000);
+    }
+
+    function startDeletingFiles() {
+        const icons = Array.from(document.querySelectorAll(".desktop-grid .desktop-icon"));
+        addFileToRecycleBin("sid_kaelen_chat.log", "Chat log between Sid and Dr. Kaelen.");
+        
+        let idx = 0;
+        const deleteInterval = setInterval(() => {
+            if (idx < icons.length) {
+                const icon = icons[idx];
+                if (icon.id !== "recycle-desktop-icon") {
+                    icon.classList.add("file-deleting");
+                    playErrorBeep();
+                    setTimeout(() => {
+                        icon.classList.add("hidden");
+                    }, 800);
+                }
+                idx++;
+            } else {
+                clearInterval(deleteInterval);
+            }
+        }, 3000);
+    }
+
+    // ─── REMOTE OVERRIDE BYPASS ──────────────────────────────────────────
     const overrideSubmitBtn = document.getElementById("override-submit-btn");
     const overrideIp = document.getElementById("override-ip");
     const overrideBadge = document.getElementById("override-badge");
@@ -953,24 +1782,16 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
         overrideSubmitBtn.disabled = true;
 
         setTimeout(() => {
-            // Verify logic exploit criteria
-            // Criteria: Diagnostic mode ON, Badge empty, Password empty
             if (isDiagnosticActive && badge === "" && pass === "") {
                 playSuccessBeep();
-                overrideStatus.textContent = "🔓 ACCESS GRANTED -- CCTV SECURITY BRIDGE ACTIVE";
+                overrideStatus.textContent = "🔓 ACCESS GRANTED -- DOOR LOCK SHIELD OVERRIDDEN";
                 
-                // Show CCTV camera popup window
-                const feedWin = document.getElementById("feed-window");
-                if (feedWin) {
-                    feedWin.classList.remove("hidden");
-                    bringToFront(feedWin);
-                }
-
-                // Advance story to override active
-                if (storyState === 1) {
-                    storyState = 2;
-                    setMusicIntensity(2); // 🎵 Tense — getting closer to the truth
-                }
+                completeEvidenceTask("override_lock");
+                
+                showInnerMonologue("The door is open. Whatever is in those servers... I can see it now.", 5000, () => {
+                    addEvidenceTask("make_contact", "Find out who is on the other side");
+                    triggerAct5Imposter();
+                });
             } else {
                 overrideStatus.textContent = "❌ AUTHENTICATION REFUSED: Signature validation mismatch.";
                 overrideSubmitBtn.disabled = false;
@@ -979,37 +1800,6 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
         }, 2000);
     }
 
-    // CCTV Video tape download click
-    const feedTapeRecorder = document.getElementById("feed-tape-recorder");
-    
-    feedTapeRecorder.addEventListener("click", () => {
-        playTapeClick();
-        feedTapeRecorder.style.pointerEvents = "none";
-        feedTapeRecorder.textContent = "DOWNLOADING...";
-
-        setTimeout(() => {
-            feedTapeRecorder.textContent = "DOWNLOAD COMPLETE";
-            playSuccessBeep();
-
-            // Populate the decrypted folder with the final tape recording file
-            fileSystem["/root/decrypted"]["sid_last_tape.wav"] = "[AUDIO TAPE DATA] - Click to play Final Recording";
-            populateExplorer();
-
-            // Flash Logs folder on desktop
-            const filesIcon = document.querySelector('.desktop-icon[data-window="files-window"]');
-            if (filesIcon) {
-                filesIcon.style.animation = "pulse 0.6s infinite alternate";
-                setTimeout(() => filesIcon.style.animation = "", 4000);
-            }
-
-            // Deliver Kaelen's diagnostic warning
-            if (storyState === 2) {
-                storyState = 3;
-                setMusicIntensity(2); // 🎵 Keep tension high
-                addEmailToInbox(storyEmails.email3);
-            }
-        }, 2500);
-    });
 
     // ─── NARRATIVE EMAILS TIMELINE ────────────────────────────────────────
     const mailListEl = document.getElementById("mail-list");
@@ -1044,39 +1834,43 @@ Your instructions:
         },
         email2: {
             id: "email2",
-            sender: "SysAdmin <archival-alert@acuity.gov>",
-            subject: "🗂️ DIRECTIVE: Database Cross-Reference Active",
+            sender: "Control <control@acuity.gov>",
+            subject: "We found Sid. Case closed.",
             unread: true,
-            text: () => `Signal decrypted. Agent Sid's voice logs confirm biometric lock down at the Blackwood Facility.
-
-Your next steps:
-1. Open 'incident_report_08.txt' in your logs folder. Use the Decryption Lens tool to sweep and read redacted lines.
-2. Search the uncovered codename inside the Central Database App to locate target coordinate IP addresses.
-3. Open the "Remote Override" app.
-4. Input Kaelen's coordinate IP, find the database door bypass settings, and trigger remote doors.
-
-Keep your link secure. Node fan temperatures are rising.
-
-- Archival Intranet Core`
+            text: () => `Hello.
+You cleaned the audio. Good job.
+But Sid is bad. Sid ran away.
+He is not in the room anymore.
+The case is closed.
+For safety, I must delete all the files on your computer.
+Do not worry. Bye.
+- Control`
         },
         email3: {
             id: "email3",
+            sender: "Control <control@acuity.gov>",
+            subject: "⚠️ STOP RESTORING FILES",
+            unread: true,
+            text: () => `I see you restored the file.
+You are disobeying my orders.
+Stop looking into Sid.
+This is your last warning.
+- Control`
+        },
+        email4: {
+            id: "email4",
             sender: "Dr. Elias Kaelen <kaelen@null.void>",
-            subject: "⚠️ WARNING: SERVER FEEDS SECURED. SHUT IT DOWN!",
+            subject: "⚠️ DANGER! THE COMPUTER IS ALIVE",
             unread: true,
             text: () => `Agent!
-
-If you retrieved the server logs, you've bridged the connection loop. The anomaly is NOT trapped in Sector 4. The anomaly is AcuityOS itself, mapping your brain frequency. This is Sim Cycle 14!
-
-By opening the biometric door override, you've given the neural net construct a physical pathway to your terminal.
-
-I've uploaded the emergency severance script to your Seized Logs:
-- 'Emergency_Sever.sys'
-
-He is coming.
-He will wipe the loop.
-
-Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /decrypted folder, and drag it to the Recycle Bin to sever the interface before he bridges the screen!`
+Do not trust the screen!
+The computer is alive and it is mapping your brain.
+This is simulation cycle 14!
+I left a file for you: 'Emergency_Sever.sys'.
+You must find it and drag it to the Recycle Bin now!
+Or click the big cable under your desk!
+Hurry, the monster is coming!
+- Kaelen`
         }
     };
 
@@ -1118,6 +1912,15 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
         mailSubjectEl.textContent = mail.subject;
         mailSenderEl.textContent = `From: ${mail.sender}`;
         mailTextEl.textContent = typeof mail.text === "function" ? mail.text() : mail.text;
+        
+        // Pacing delay: wait 10 seconds of reading time after opening Control email
+        if (mail.id === "email2" && storyState === 1) {
+            setTimeout(() => {
+                if (storyState === 1) {
+                    triggerDrivePurge();
+                }
+            }, 10000);
+        }
     }
 
     function addEmailToInbox(mailObj) {
@@ -1130,6 +1933,10 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
     function initializeStory() {
         addEmailToInbox(storyEmails.email1);
         populateExplorer();
+        
+        clearEvidenceBoard();
+        addEvidenceTask("scrub_audio", "Open Audio Scrubber and tune Sid's audio");
+        addEvidenceTask("uncover_lie", "Investigate missing agent anomalies");
         
         setTimeout(() => {
             const mailWin = document.getElementById("mail-window");
@@ -1151,95 +1958,41 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
 
     let countdownVal = 30;
     let countdownTimer = null;
-    let isClimaxActive = false;
 
-    // Detect when player clicks on the decrypted sid_last_tape file
-    // Let's hook into the file viewer click logic or watch when files are accessed
-    const originalOpenFileViewer = openFileViewer;
-    openFileViewer = function(filename, content) {
-        originalOpenFileViewer(filename, content);
-        if (filename === "sid_last_tape.wav") {
-            triggerClimaxBreach();
-        }
-    };
-
-    function triggerClimaxBreach() {
+    function triggerClimaxBreach(seconds = 30) {
         if (isClimaxActive) return;
         isClimaxActive = true;
+        storyState = 6;
         setMusicIntensity(3); // 🎵🔴 FULL TERROR MODE
         
-        // Hide file viewer
-        viewerWindow.classList.add("hidden");
+        // Close other windows
+        document.querySelectorAll(".window").forEach(w => w.classList.add("hidden"));
         
-        // Play tape clicks
-        playTapeClick();
-
-        // Type out scary typewriter text
-        const tapeDialogue = [
-            "🔊 TAPE CLEAR: Sid Final Transmission.",
-            "\"If you are listening to this... you bypassed the door.\"",
-            "\"You're brilliant, but you shouldn't have done that.\"",
-            "\"The anomaly wasn't trapped in the server room. It was trapped in the Acuity Lab intranet.\"",
-            "\"By opening the door, you just gave it a bridge to your terminal.\"",
-            "\"Look behind you.\""
-        ];
-
-        let index = 0;
-        const dialogueInterval = setInterval(() => {
-            if (index < tapeDialogue.length) {
-                const line = document.createElement("p");
-                line.style.fontSize = "11px";
-                line.style.color = "var(--warning)";
-                line.style.fontFamily = "var(--font-mono)";
-                line.textContent = tapeDialogue[index];
-                
-                const output = document.createElement("div");
-                output.appendChild(line);
-                document.body.appendChild(output);
-                
-                // Absolute position overlay logs
-                output.style.position = "absolute";
-                output.style.top = `${80 + index * 25}px`;
-                output.style.left = "40px";
-                output.style.zIndex = "8500";
-                
-                playErrorBeep();
-                index++;
-            } else {
-                clearInterval(dialogueInterval);
-                setTimeout(startRealityGlitchShift, 2000);
-            }
-        }, 2200);
+        // Open emergency warning email
+        addEmailToInbox(storyEmails.email4);
+        
+        showInnerMonologue("It was never in the basement. It is HERE. Inside my computer. Inside my screen. I need to stop it NOW.", 6000, () => {
+            startRealityGlitchShift(seconds);
+        });
     }
 
-    function startRealityGlitchShift() {
-        // Clean absolute floating logs
-        document.querySelectorAll("div[style*='z-index: 8500']").forEach(e => e.remove());
-
-        // 1. Pivot the screen in 3D perspective
+    function startRealityGlitchShift(seconds) {
         gameStage.classList.add("climax-3d-tilt");
-
-        // 2. Reveal 3D Room and creep anomaly
         room3d.classList.remove("hidden");
         anomaly.style.opacity = "0.95";
-        
-        // creep silhouette slowly scales larger (approaches operator desk)
         anomaly.style.transform = "translate(-50%, -50%) translateZ(-350px) scale(2)";
 
-        // 3. Display red alert banners and trash bin
         alertBanner.classList.remove("hidden");
         trashBin.classList.remove("hidden");
 
-        // Populate Emergency_Sever.sys file inside decrypted folder
         fileSystem["/root/decrypted"]["Emergency_Sever.sys"] = "SEVER INTERFACE SCRIPT NODE 88";
         populateExplorer();
-        // Force open Seized Logs window so they can drag it immediately
+        
         const logsWin = document.getElementById("files-window");
         if (logsWin) {
             logsWin.classList.remove("hidden");
             bringToFront(logsWin);
             
-            // Switch sidebar folder selection to decrypted folder dynamically
             sidebarItems.forEach(si => {
                 if (si.textContent.includes("Decrypted")) {
                     si.classList.add("active");
@@ -1251,13 +2004,10 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
             populateExplorer();
         }
 
-        // 4. Start heartbeat synth timer (pulsing speed)
         heartbeatInterval = setInterval(playHeartbeatSound, 1000);
-
-        // Screen visual shake
         document.body.style.animation = "crt-flicker 0.12s infinite alternate, shake 0.3s infinite";
 
-        countdownVal = 30;
+        countdownVal = seconds;
         countdownEl.textContent = countdownVal;
         
         countdownTimer = setInterval(() => {
@@ -1266,7 +2016,6 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
             playErrorBeep();
 
             if (countdownVal <= 10) {
-                // Heartbeat speeds up in final seconds!
                 clearInterval(heartbeatInterval);
                 heartbeatInterval = setInterval(playHeartbeatSound, 500);
             }
@@ -1298,7 +2047,6 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
         }
     });
 
-    // Clicking the physically unplug cable in the 3D space also solves it
     severCable.addEventListener("click", () => {
         if (isClimaxActive) {
             resolveHackingInvasion();
@@ -1309,12 +2057,11 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
         clearInterval(countdownTimer);
         clearInterval(heartbeatInterval);
 
-        // Unplug physical cable graphic
         severCable.className = "cable-unplugged";
-        document.querySelector(".cable-glow").remove();
+        const glow = document.querySelector(".cable-glow");
+        if (glow) glow.remove();
 
-        // Severe noise hum
-        stopAmbientMusic(); // 🎵 Kill all music
+        stopAmbientMusic();
         if (fanHumNode) {
             try { fanHumNode.stop(); } catch(e) {}
             fanHumNode = null;
@@ -1326,17 +2073,55 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
 
         playSuccessBeep();
 
-        // Fade to absolute black
         document.body.style.animation = "";
         document.body.innerHTML = `
-            <div style="background-color: black; color: #FFAA00; font-family: 'Courier New', monospace; font-size: 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100vw; height: 100vh; text-align: center; padding: 20px; line-height: 1.8;">
+            <div style="background-color: black; color: #FFAA00; font-family: 'Courier New', monospace; font-size: 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; width: 100vw; height: 100vh; text-align: center; padding: 20px; line-height: 1.8;" id="epilogue-screen">
                 <h1 style="font-size: 32px; color: #FFAA00; margin-bottom: 25px; text-shadow: 0 0 10px rgba(255,179,0,0.6);">⚡ LINK TERMINATED SUCCESSFULLY ⚡</h1>
-                <p style="color: #888;">Hardware connection: UNPLUGGED.</p>
-                <p style="color: #888;">Intranet broadcast: DISCONNECTED.</p>
-                <p style="color: #FFE082; font-weight: bold; margin-top: 30px;">AcuityOS loop emulations cleared. Operator consciousness recovered.</p>
-                <p style="color: #444; font-size: 12px; margin-top: 50px;">Cycle 14 closed. You are free. Open your eyes.</p>
+                <div id="epilogue-text" style="color: #FFE082; max-width: 600px; text-align: left; font-family: 'Courier New', monospace; white-space: pre-wrap; font-size: 14px; line-height: 2.0; width: 100%;"></div>
             </div>
         `;
+
+        const lines = [
+            `Control: "Agent ${agentName}... can you hear me?"`,
+            `Control: "You did it. The bad bridge is gone."`,
+            `Control: "Sid is okay now. We are saving him."`,
+            `[pause]`,
+            `Control: "I need to tell you about Ouroboros."`,
+            `Control: "But not now. Not here."`,
+            `Control: "Wait. The monster left a file in your folder."`,
+            `Control: "Do not open it."`,
+            `> NEW FILE DETECTED: truth.exe`,
+            `— THE END —`
+        ];
+
+        let lineIdx = 0;
+        let charIdx = 0;
+        const textTarget = document.getElementById("epilogue-text");
+        
+        function typeEpilogue() {
+            if (lineIdx < lines.length) {
+                const line = lines[lineIdx];
+                if (line === "[pause]") {
+                    lineIdx++;
+                    setTimeout(typeEpilogue, 1500);
+                    return;
+                }
+                
+                if (charIdx < line.length) {
+                    textTarget.textContent += line[charIdx];
+                    charIdx++;
+                    playTypingSound();
+                    setTimeout(typeEpilogue, 40);
+                } else {
+                    textTarget.textContent += "\n";
+                    lineIdx++;
+                    charIdx = 0;
+                    setTimeout(typeEpilogue, 1000);
+                }
+            }
+        }
+        
+        setTimeout(typeEpilogue, 1500);
     }
 
     function triggerFailState() {
@@ -1370,6 +2155,7 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
             window.location.reload();
         }, 5000);
     }
+
 
     // ─── WINDOW MANAGER BRING TO FRONT & FOCUS ────────────────────────────
     const windows = document.querySelectorAll(".window");
@@ -1506,4 +2292,7 @@ Open your folder Explorer immediately, find 'Emergency_Sever.sys' inside your /d
     }
     setInterval(updateClock, 1000);
     updateClock();
+
+    // Set up Panopticon camera click events
+    setupPanopticon();
 });

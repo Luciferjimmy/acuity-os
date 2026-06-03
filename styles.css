@@ -1681,3 +1681,642 @@ input:checked + .switch-slider:before {
     80% { filter: brightness(1.3) contrast(1.15) hue-rotate(-5deg); }
     100% { filter: brightness(1) contrast(1); }
 }
+
+/* ─── BRIEFING OVERLAY ───────────────────────────────────────────────── */
+#briefing-overlay {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: rgba(5, 4, 3, 0.98);
+    z-index: 9000;
+}
+
+.briefing-box {
+    max-width: 520px;
+    width: 90%;
+    padding: 35px 40px;
+    border: 2px solid var(--primary-dim);
+    border-radius: var(--border-radius);
+    background: rgba(10, 8, 6, 0.95);
+    box-shadow: 0 0 30px rgba(255, 179, 0, 0.05);
+}
+
+.briefing-header {
+    color: var(--primary);
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 2px;
+    border-bottom: 1px solid rgba(255, 179, 0, 0.15);
+    padding-bottom: 12px;
+    margin-bottom: 20px;
+    font-family: var(--font-mono);
+}
+
+#briefing-text {
+    color: var(--text);
+    font-size: 13px;
+    font-family: var(--font-mono);
+    line-height: 1.8;
+    white-space: pre-wrap;
+    min-height: 120px;
+}
+
+/* ─── INNER MONOLOGUE OVERLAY ────────────────────────────────────────── */
+#inner-monologue {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: rgba(5, 4, 3, 0.85);
+    z-index: 8500;
+    pointer-events: none;
+}
+
+#monologue-text {
+    max-width: 500px;
+    color: var(--text-bright);
+    font-size: 16px;
+    font-family: var(--font-mono);
+    font-style: italic;
+    line-height: 1.8;
+    text-align: center;
+    text-shadow: 0 0 10px var(--primary-dim);
+    animation: monologue-fade-in 0.8s ease;
+}
+
+@keyframes monologue-fade-in {
+    from { opacity: 0; transform: translateY(15px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ─── TOAST NOTIFICATIONS ────────────────────────────────────────────── */
+#toast-container {
+    position: fixed;
+    top: 45px;
+    right: 20px;
+    z-index: 9000;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    pointer-events: none;
+}
+
+.toast-item {
+    padding: 10px 18px;
+    background: rgba(15, 11, 7, 0.95);
+    border: 1px solid var(--primary-dim);
+    border-radius: var(--border-radius);
+    color: var(--text);
+    font-size: 11px;
+    font-family: var(--font-mono);
+    box-shadow: 0 4px 15px rgba(0, 0, 0, 0.6);
+    animation: toast-slide-in 0.4s ease, toast-fade-out 0.5s ease 3.5s forwards;
+    max-width: 320px;
+}
+
+.toast-item.toast-warning {
+    border-color: var(--warning);
+    color: var(--warning);
+    text-shadow: 0 0 4px rgba(213, 0, 0, 0.3);
+}
+
+.toast-item.toast-success {
+    border-color: var(--primary);
+    color: var(--text-bright);
+    text-shadow: 0 0 4px var(--primary-dim);
+}
+
+.toast-item.toast-clue {
+    border-color: var(--secondary);
+    color: var(--secondary);
+}
+
+@keyframes toast-slide-in {
+    from { opacity: 0; transform: translateX(80px); }
+    to   { opacity: 1; transform: translateX(0); }
+}
+
+@keyframes toast-fade-out {
+    from { opacity: 1; }
+    to   { opacity: 0; transform: translateY(-10px); }
+}
+
+/* ─── HANDLER COMMS & IMPOSTER CHAT WINDOWS ──────────────────────────── */
+.handler-layout, .imposter-layout {
+    display: flex;
+    flex-direction: column;
+    height: calc(100% - 32px);
+    background-color: rgba(10, 8, 6, 0.6);
+}
+
+.handler-messages {
+    flex-grow: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+
+.chat-bubble {
+    max-width: 85%;
+    padding: 8px 12px;
+    border-radius: var(--border-radius);
+    font-size: 11px;
+    line-height: 1.5;
+    animation: bubble-in 0.3s ease;
+}
+
+@keyframes bubble-in {
+    from { opacity: 0; transform: translateY(8px) scale(0.95); }
+    to   { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.chat-bubble.from-handler {
+    background: rgba(255, 179, 0, 0.05);
+    border: 1px solid rgba(255, 179, 0, 0.15);
+    color: var(--text-bright);
+    align-self: flex-start;
+}
+
+.chat-bubble.from-player {
+    background: rgba(255, 111, 0, 0.05);
+    border: 1px solid rgba(255, 111, 0, 0.15);
+    color: var(--secondary);
+    align-self: flex-end;
+}
+
+.chat-bubble.from-imposter {
+    background: rgba(255, 179, 0, 0.05);
+    border: 1px solid rgba(255, 179, 0, 0.15);
+    color: var(--primary);
+    align-self: flex-start;
+}
+
+.chat-bubble.from-anomaly {
+    background: rgba(213, 0, 0, 0.08);
+    border: 1px solid var(--warning);
+    color: var(--warning);
+    align-self: flex-start;
+    animation: bubble-in 0.3s ease, jitter-eyes 0.1s infinite alternate;
+}
+
+.chat-sender {
+    font-size: 8px;
+    color: rgba(255, 255, 255, 0.3);
+    margin-bottom: 3px;
+    letter-spacing: 1px;
+    font-family: var(--font-mono);
+}
+
+.handler-typing {
+    padding: 6px 12px;
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.4);
+    font-family: var(--font-mono);
+}
+
+.typing-dots span {
+    animation: typing-bounce 1.4s infinite;
+    display: inline-block;
+}
+
+.typing-dots span:nth-child(2) { animation-delay: 0.2s; }
+.typing-dots span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes typing-bounce {
+    0%, 80%, 100% { opacity: 0.2; }
+    40% { opacity: 1; }
+}
+
+.handler-choices {
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    border-top: 1px solid rgba(255, 179, 0, 0.15);
+    background: rgba(10, 8, 6, 0.8);
+}
+
+.handler-choice-btn {
+    padding: 7px 12px;
+    background: rgba(255, 179, 0, 0.02);
+    border: 1px solid rgba(255, 179, 0, 0.15);
+    border-radius: var(--border-radius);
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    cursor: pointer;
+    transition: var(--transition);
+    text-align: left;
+}
+
+.handler-choice-btn:hover {
+    background: rgba(255, 179, 0, 0.08);
+    border-color: var(--primary);
+    color: var(--primary);
+}
+
+.status-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    display: inline-block;
+}
+
+.status-dot.online {
+    background-color: var(--primary);
+    box-shadow: 0 0 6px var(--primary);
+}
+
+.status-dot.offline {
+    background-color: rgba(255, 255, 255, 0.2);
+}
+
+.imposter-header {
+    background-color: rgba(60, 40, 20, 0.95) !important;
+}
+
+/* ─── EVIDENCE BOARD WINDOW ──────────────────────────────────────────── */
+.evidence-body {
+    padding: 12px;
+    overflow-y: auto;
+}
+
+.evidence-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.evidence-empty {
+    color: rgba(255, 255, 255, 0.3);
+    font-size: 11px;
+    text-align: center;
+    padding: 40px 20px;
+    font-family: var(--font-mono);
+}
+
+.evidence-task {
+    padding: 8px 10px;
+    border-radius: var(--border-radius);
+    border-left: 3px solid var(--secondary);
+    background: rgba(255, 111, 0, 0.04);
+    border: 1px solid rgba(255, 111, 0, 0.1);
+    border-left-width: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--text-bright);
+    transition: all 0.4s ease;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-mono);
+}
+
+.evidence-task.completed {
+    border-left-color: var(--primary);
+    background: rgba(255, 179, 0, 0.04);
+    border-color: rgba(255, 179, 0, 0.1);
+    text-decoration: line-through;
+    opacity: 0.5;
+    font-size: 9px;
+    padding: 4px 8px;
+    font-weight: 400;
+}
+
+.evidence-task.emergency {
+    border-left-color: var(--warning);
+    background: rgba(213, 0, 0, 0.05);
+    border-color: rgba(213, 0, 0, 0.2);
+    color: var(--warning);
+    animation: alert-blink 0.6s infinite alternate;
+}
+
+.evidence-task .task-check {
+    font-size: 12px;
+}
+
+.evidence-clue {
+    padding: 5px 10px 5px 18px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-bright);
+    border-left: 2px solid rgba(255, 179, 0, 0.25);
+    margin-left: 8px;
+    animation: clue-appear 0.5s ease;
+    font-family: var(--font-mono);
+    font-style: italic;
+}
+
+@keyframes clue-appear {
+    from { opacity: 0; transform: translateX(-10px); }
+    to   { opacity: 1; transform: translateX(0); }
+}
+
+/* ─── RECYCLE BIN WINDOW & ICON ──────────────────────────────────────── */
+.recycle-body {
+    padding: 10px;
+}
+
+.recycle-file-list {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.recycle-empty {
+    color: rgba(255, 255, 255, 0.3);
+    font-size: 11px;
+    text-align: center;
+    padding: 30px;
+    font-family: var(--font-mono);
+}
+
+.recycle-file-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 6px 10px;
+    background: rgba(213, 0, 0, 0.03);
+    border: 1px solid rgba(213, 0, 0, 0.1);
+    border-radius: var(--border-radius);
+}
+
+.recycle-file-name {
+    font-size: 11px;
+    color: var(--text);
+    font-family: var(--font-mono);
+}
+
+.recycle-restore-btn {
+    padding: 3px 10px;
+    background: transparent;
+    border: 1px solid var(--primary);
+    border-radius: 2px;
+    color: var(--primary);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.recycle-restore-btn:hover {
+    background: rgba(255, 179, 0, 0.08);
+}
+
+.recycle-restore-btn:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    border-color: rgba(255, 179, 0, 0.2);
+    color: rgba(255, 255, 255, 0.3);
+}
+
+.recycle-icon {
+    position: absolute;
+    bottom: 60px;
+    right: 30px;
+    z-index: 10;
+}
+
+/* ─── PANOPTICON SURVEILLANCE GRID ───────────────────────────────────── */
+.panopticon-body {
+    padding: 8px;
+}
+
+.camera-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+}
+
+.camera-feed {
+    border: 1px solid rgba(255, 179, 0, 0.2);
+    border-radius: var(--border-radius);
+    overflow: hidden;
+    background: rgba(0,0,0,0.5);
+}
+
+.cam-label {
+    padding: 4px 8px;
+    font-size: 8.5px;
+    color: var(--secondary);
+    background: rgba(15, 11, 7, 0.9);
+    letter-spacing: 0.5px;
+    font-family: var(--font-mono);
+    border-bottom: 1px solid rgba(255, 179, 0, 0.1);
+}
+
+.cam-screen {
+    height: 120px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+    background: #020101;
+}
+
+.cam-dark {
+    background: #020101;
+}
+
+.cam-screen.cam-lit {
+    background: rgba(30, 22, 14, 0.95);
+    animation: cam-flash-amber-anim 2.5s ease forwards;
+}
+
+@keyframes cam-flash-amber-anim {
+    0% { background: rgba(255, 179, 0, 0.35); }
+    10% { background: rgba(30, 22, 14, 0.95); }
+    90% { background: rgba(15, 11, 7, 0.95); }
+    100% { background: #020101; }
+}
+
+.cam-content {
+    font-size: 9px;
+    color: rgba(255, 255, 255, 0.4);
+    text-align: center;
+    white-space: pre;
+    line-height: 1.3;
+    font-family: var(--font-mono);
+}
+
+.cam-shadow {
+    position: absolute;
+    bottom: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 32px;
+    color: var(--warning);
+    text-shadow: 0 0 8px var(--warning);
+    transition: all 0.3s ease;
+}
+
+.cam-shadow.shadow-far { opacity: 0.3; transform: translateX(-50%) scale(0.6); }
+.cam-shadow.shadow-mid { opacity: 0.6; transform: translateX(-50%) scale(0.9); }
+.cam-shadow.shadow-close { opacity: 0.85; transform: translateX(-50%) scale(1.2); }
+.cam-shadow.shadow-here { opacity: 1; transform: translateX(-50%) scale(1.6); animation: jitter-eyes 0.1s infinite alternate; }
+
+.cam-flash-btn {
+    width: 100%;
+    padding: 6px;
+    background: rgba(255, 179, 0, 0.05);
+    border: none;
+    border-top: 1px solid rgba(255, 179, 0, 0.15);
+    color: var(--primary);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    cursor: pointer;
+    transition: var(--transition);
+}
+
+.cam-flash-btn:hover {
+    background: rgba(255, 179, 0, 0.15);
+}
+
+.cam-flash-btn:disabled {
+    opacity: 0.3;
+    cursor: not-allowed;
+}
+
+.panopticon-status {
+    font-size: 9.5px;
+    color: rgba(255, 255, 255, 0.4);
+    padding: 6px 10px;
+    background: rgba(0,0,0,0.3);
+    border-radius: var(--border-radius);
+    font-family: var(--font-mono);
+}
+
+/* ─── Screen Dim Effect ──────────────────────────────────────────────── */
+.screen-dim {
+    animation: screen-dim-anim 3s ease;
+}
+
+@keyframes screen-dim-anim {
+    0%   { filter: brightness(1); }
+    30%  { filter: brightness(0.2); }
+    70%  { filter: brightness(0.2); }
+    100% { filter: brightness(1); }
+}
+
+/* File deletion animation */
+.file-deleting {
+    animation: file-delete 0.8s ease forwards;
+}
+
+@keyframes file-delete {
+    0% { opacity: 1; transform: scale(1); }
+    30% { opacity: 0.8; color: var(--warning); text-shadow: 0 0 8px var(--warning); }
+    100% { opacity: 0; transform: scale(0) rotate(15deg); }
+}
+
+/* ─── Remote Override Bypass Switch Style ────────────────────────────── */
+.override-toggle {
+    margin: 4px 0 10px 0;
+    border-top: 1px dashed rgba(255, 179, 0, 0.1);
+    padding-top: 10px;
+}
+
+.toggle-label {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--text-bright);
+    cursor: pointer;
+    font-family: var(--font-mono);
+}
+
+.toggle-slider {
+    width: 32px;
+    height: 18px;
+    background-color: #21150b;
+    border: 1px solid rgba(255,179,0,0.3);
+    border-radius: 9px;
+    position: relative;
+    transition: var(--transition);
+}
+
+.toggle-label input:checked + .toggle-slider {
+    background-color: rgba(255,179,0,0.2);
+}
+
+.toggle-slider::after {
+    content: '';
+    position: absolute;
+    width: 12px;
+    height: 12px;
+    background-color: rgba(255,179,0,0.5);
+    border-radius: 50%;
+    top: 2px;
+    left: 2px;
+    transition: var(--transition);
+}
+
+.toggle-label input:checked + .toggle-slider::after {
+    transform: translateX(14px);
+    background-color: var(--primary);
+}
+
+.toggle-label input {
+    display: none;
+}
+
+/* Custom desktop icon animations for game pacing alerts */
+@keyframes icon-bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-8px); }
+}
+.bounce-icon {
+    animation: icon-bounce 0.6s infinite ease-in-out;
+}
+.shake-icon {
+    animation: shake 0.5s infinite;
+}
+
+/* Styling for fixed Evidence Board sticky note */
+.sticky-note.note-amber {
+    background-color: #ffca28; /* Deeper amber sticky note background */
+    border-top: 5px solid #ff8f00;
+    color: #3e2723;
+}
+.sticky-note .evidence-task {
+    background: rgba(0, 0, 0, 0.06);
+    border: 1px solid rgba(0, 0, 0, 0.12);
+    border-left: 3px solid #ff8f00;
+    color: #3e2723;
+    font-weight: 700;
+}
+.sticky-note .evidence-task.completed {
+    background: rgba(0, 0, 0, 0.02);
+    border-color: rgba(0, 0, 0, 0.05);
+    color: rgba(62, 39, 35, 0.4);
+    font-weight: 400;
+    font-size: 9px;
+    padding: 3px 6px;
+}
+.sticky-note .evidence-task.emergency {
+    background: rgba(213, 0, 0, 0.05);
+    border-color: rgba(213, 0, 0, 0.2);
+    color: #d50000;
+    border-left-color: #d50000;
+}
+.sticky-note .evidence-clue {
+    color: #4e342e;
+    font-weight: 600;
+    border-left: 2px solid rgba(0, 0, 0, 0.15);
+}
+.sticky-note .evidence-empty {
+    color: rgba(62, 39, 35, 0.5);
+    padding: 20px 10px;
+}
+
+
