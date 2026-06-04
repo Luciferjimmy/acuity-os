@@ -157,9 +157,14 @@ body, html {
 .boot-instruction {
     margin-top: 25px;
     font-size: 11px;
-    color: rgba(255, 255, 255, 0.3);
-    border-top: 1px dashed rgba(255, 255, 255, 0.1);
+    color: rgba(255, 255, 255, 0.85);
+    border-top: 1px dashed rgba(255, 255, 255, 0.35);
     padding-top: 10px;
+}
+.boot-instruction strong {
+    color: #ffffff;
+    text-shadow: 0 0 4px rgba(255, 255, 255, 0.5);
+    font-weight: bold;
 }
 
 @keyframes blink {
@@ -2340,6 +2345,44 @@ input:checked + .switch-slider:before {
 .sticky-note .evidence-empty {
     color: rgba(62, 39, 35, 0.5);
     padding: 20px 10px;
+}
+
+/* --- Briefing Skip Button & Resizable Corner Handles --- */
+#briefing-skip-btn {
+    position: absolute;
+    bottom: 40px;
+    right: 40px;
+    background: transparent;
+    border: 1px dashed rgba(255, 179, 0, 0.4);
+    color: rgba(255, 179, 0, 0.7);
+    padding: 8px 16px;
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: bold;
+    cursor: pointer;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    transition: all 0.3s;
+    z-index: 9100;
+}
+#briefing-skip-btn:hover {
+    border-color: #FFAA00;
+    color: #FFAA00;
+    background: rgba(255, 179, 0, 0.1);
+}
+
+.window-resize-handle {
+    width: 14px;
+    height: 14px;
+    position: absolute;
+    bottom: 0;
+    right: 0;
+    cursor: se-resize;
+    background: linear-gradient(135deg, transparent 6px, rgba(255, 179, 0, 0.4) 6px);
+    z-index: 10000;
+}
+.window-resize-handle:hover {
+    background: linear-gradient(135deg, transparent 6px, #FFAA00 6px);
 }
 
 

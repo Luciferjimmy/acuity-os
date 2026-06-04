@@ -221,112 +221,274 @@ document.addEventListener("DOMContentLoaded", () => {
     let musicIntensity = 0; // 0 = calm, 1 = moderate, 2 = tense, 3 = terror
     let isMusicPlaying = false;
 
+    // Multi-layer procedural soundscapes nodes and handles
+    let musicDelayNode = null;
+    let musicDelayFeedback = null;
+    let ghostEffectInterval = null;
+    let musicFlutterLFO = null;
+    let musicFilterLFO = null;
+    let musicFilterLFOGain = null;
+    let musicFlutterLFOGain = null;
+    let musicDroneFilter = null;
+
     function startAmbientMusic() {
         if (isMusicPlaying) return;
         initAudio();
         if (!audioCtx) return;
         isMusicPlaying = true;
 
+        const time = audioCtx.currentTime;
+
         // Master gain for the entire music bus
         musicMasterGain = audioCtx.createGain();
-        musicMasterGain.gain.setValueAtTime(0.0, audioCtx.currentTime);
-        musicMasterGain.gain.linearRampToValueAtTime(0.07, audioCtx.currentTime + 3);
+        musicMasterGain.gain.setValueAtTime(0.0, time);
+        musicMasterGain.gain.linearRampToValueAtTime(0.07, time + 3);
         musicMasterGain.connect(audioCtx.destination);
 
-        // --- Dark Drone Pad Layer (stacked detuned saws) ---
-        const droneFreqs = [55, 55.3, 82.4, 110]; // A1 with slight detune + E2 + A2
-        droneFreqs.forEach((freq, i) => {
+        // --- Layer 1: Base Sub-bass Drone (Foundation) ---
+        const baseFreqs = [41.20, 82.41]; // E1 (deep rumble) and E2
+        baseFreqs.forEach((freq, i) => {
             const osc = audioCtx.createOscillator();
             const gain = audioCtx.createGain();
-            const filter = audioCtx.createBiquadFilter();
+            osc.type = i === 0 ? "sine" : "triangle";
+            osc.frequency.setValueAtTime(freq, time);
+            
+            // Sub-bass drone volume starts low and subtle
+            gain.gain.setValueAtTime(i === 0 ? 0.35 : 0.25, time);
 
-            osc.type = i < 2 ? "sawtooth" : "triangle";
-            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-
-            filter.type = "lowpass";
-            filter.frequency.setValueAtTime(200, audioCtx.currentTime);
-            filter.Q.setValueAtTime(2, audioCtx.currentTime);
-
-            gain.gain.setValueAtTime(i < 2 ? 0.4 : 0.25, audioCtx.currentTime);
-
-            osc.connect(filter);
-            filter.connect(gain);
+            osc.connect(gain);
             gain.connect(musicMasterGain);
             osc.start();
 
-            musicDroneOscs.push({ osc, gain, filter });
+            musicDroneOscs.push({ osc, gain, filter: null, type: "base" });
         });
 
-        // --- LFO for slow volume pulsing (breathing effect) ---
+        // --- Layer 2: Detuned Tension Pad with sweeps, wow/flutter, and echo ---
+        // A cluster of detuned saws and triangles in the lower mids to produce slow beating
+        const padFreqs = [110.0, 110.4, 164.81, 165.2, 220.0];
+        
+        musicDroneFilter = audioCtx.createBiquadFilter();
+        musicDroneFilter.type = "lowpass";
+        musicDroneFilter.frequency.setValueAtTime(200, time);
+        musicDroneFilter.Q.setValueAtTime(3.5, time);
+        musicDroneFilter.connect(musicMasterGain); // Dry connection
+
+        // Create feedback delay line for spatial echo wash
+        musicDelayNode = audioCtx.createDelay(1.5);
+        musicDelayNode.delayTime.setValueAtTime(0.55, time);
+        
+        musicDelayFeedback = audioCtx.createGain();
+        musicDelayFeedback.gain.setValueAtTime(0.38, time);
+
+        musicDroneFilter.connect(musicDelayNode);
+        musicDelayNode.connect(musicDelayFeedback);
+        musicDelayFeedback.connect(musicDelayNode); // feedback loop
+        musicDelayNode.connect(musicMasterGain); // Wet connection to master
+
+        // Wow/Flutter LFO (Vibrato)
+        musicFlutterLFO = audioCtx.createOscillator();
+        musicFlutterLFO.type = "triangle";
+        musicFlutterLFO.frequency.setValueAtTime(0.4, time);
+        
+        musicFlutterLFOGain = audioCtx.createGain();
+        musicFlutterLFOGain.gain.setValueAtTime(0.8, time);
+        
+        musicFlutterLFO.connect(musicFlutterLFOGain);
+        musicFlutterLFO.start();
+
+        padFreqs.forEach((freq, i) => {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.type = i % 2 === 0 ? "sawtooth" : "triangle";
+            osc.frequency.setValueAtTime(freq, time);
+
+            // Modulate oscillator frequency with wow/flutter LFO
+            musicFlutterLFOGain.connect(osc.frequency);
+
+            gain.gain.setValueAtTime(i < 2 ? 0.16 : 0.11, time);
+
+            osc.connect(gain);
+            gain.connect(musicDroneFilter);
+            osc.start();
+
+            musicDroneOscs.push({ osc, gain, filter: musicDroneFilter, type: "pad" });
+        });
+
+        // Filter sweep LFO (slow breathing harmonics)
+        musicFilterLFO = audioCtx.createOscillator();
+        musicFilterLFO.type = "sine";
+        musicFilterLFO.frequency.setValueAtTime(0.06, time); // very slow wave
+        
+        musicFilterLFOGain = audioCtx.createGain();
+        musicFilterLFOGain.gain.setValueAtTime(90, time); // sweep depth +/- 90Hz
+        
+        musicFilterLFO.connect(musicFilterLFOGain);
+        musicFilterLFOGain.connect(musicDroneFilter.frequency);
+        musicFilterLFO.start();
+
+        // --- Slow breathing modulation on Master Volume ---
         musicLFO = audioCtx.createOscillator();
         const lfoGain = audioCtx.createGain();
         musicLFO.type = "sine";
-        musicLFO.frequency.setValueAtTime(0.08, audioCtx.currentTime); // Very slow pulse
-        lfoGain.gain.setValueAtTime(0.008, audioCtx.currentTime);
+        musicLFO.frequency.setValueAtTime(0.08, time);
+        lfoGain.gain.setValueAtTime(0.008, time);
         musicLFO.connect(lfoGain);
         lfoGain.connect(musicMasterGain.gain);
         musicLFO.start();
 
-        // --- Random eerie bell pings ---
-        scheduleBellPings();
+        // --- Layer 3: Randomized Ambient Ghost Effects & Chimes ---
+        scheduleGhostEffects();
     }
 
-    function scheduleBellPings() {
-        if (musicBellInterval) clearInterval(musicBellInterval);
+    function scheduleGhostEffects() {
+        if (ghostEffectInterval) clearTimeout(ghostEffectInterval);
 
         const getInterval = () => {
             switch (musicIntensity) {
-                case 0: return 4000 + Math.random() * 6000;  // 4-10s calm
-                case 1: return 3000 + Math.random() * 4000;  // 3-7s moderate
-                case 2: return 1500 + Math.random() * 2500;  // 1.5-4s tense
-                case 3: return 600 + Math.random() * 1200;   // 0.6-1.8s terror
-                default: return 5000;
+                case 0: return 12000 + Math.random() * 8000;  // 12-20s (calm atmosphere)
+                case 1: return 8000 + Math.random() * 7000;   // 8-15s (moderate tension)
+                case 2: return 4500 + Math.random() * 4500;   // 4.5-9s (tense build-up)
+                case 3: return 2500 + Math.random() * 2500;   // 2.5-5s (full horror breach)
+                default: return 10000;
             }
         };
 
-        const pingOnce = () => {
+        const triggerEffect = () => {
             if (!isMusicPlaying || !audioCtx) return;
-            playEerieBell();
-            musicBellInterval = setTimeout(pingOnce, getInterval());
+            playGhostEffect();
+            ghostEffectInterval = setTimeout(triggerEffect, getInterval());
         };
-        musicBellInterval = setTimeout(pingOnce, getInterval());
+        ghostEffectInterval = setTimeout(triggerEffect, getInterval());
     }
 
-    function playEerieBell() {
-        if (!audioCtx) return;
+    function playGhostEffect() {
+        if (!audioCtx || !isMusicPlaying) return;
 
         const time = audioCtx.currentTime;
-        // Minor/diminished note pool for dark feel
-        const scales = [
-            [130.81, 155.56, 185.00, 220.00, 261.63],  // C minor pentatonic low
-            [261.63, 311.13, 369.99, 440.00, 523.25],  // C minor pentatonic mid
-            [523.25, 622.25, 739.99, 880.00, 1046.50]  // C minor pentatonic high
-        ];
-        const scaleSet = musicIntensity >= 2 ? scales[2] : (musicIntensity >= 1 ? scales[1] : scales[0]);
-        const freq = scaleSet[Math.floor(Math.random() * scaleSet.length)];
+        // Randomly choose 1 of 4 cinematic horror SFX types
+        const effectType = Math.floor(Math.random() * 4);
 
-        const osc = audioCtx.createOscillator();
-        const gain = audioCtx.createGain();
-        const filter = audioCtx.createBiquadFilter();
+        if (effectType === 0) {
+            // --- 1. Deep Groan (Distant structure groan / metal stress) ---
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            const filter = audioCtx.createBiquadFilter();
 
-        osc.type = "sine";
-        osc.frequency.setValueAtTime(freq, time);
+            osc.type = "sawtooth";
+            const startFreq = 70 + Math.random() * 15;
+            osc.frequency.setValueAtTime(startFreq, time);
+            osc.frequency.linearRampToValueAtTime(startFreq - 15, time + 3.0);
 
-        filter.type = "bandpass";
-        filter.frequency.setValueAtTime(freq, time);
-        filter.Q.setValueAtTime(15, time);
+            filter.type = "lowpass";
+            filter.frequency.setValueAtTime(450, time);
+            filter.frequency.exponentialRampToValueAtTime(75, time + 2.8);
+            filter.Q.setValueAtTime(4.0, time);
 
-        const vol = musicIntensity >= 3 ? 0.06 : (musicIntensity >= 2 ? 0.04 : 0.025);
-        gain.gain.setValueAtTime(0, time);
-        gain.gain.linearRampToValueAtTime(vol, time + 0.02);
-        gain.gain.exponentialRampToValueAtTime(0.0001, time + 2.5);
+            gain.gain.setValueAtTime(0.0001, time);
+            gain.gain.linearRampToValueAtTime(0.045, time + 0.7);
+            gain.gain.exponentialRampToValueAtTime(0.0001, time + 3.2);
 
-        osc.connect(filter);
-        filter.connect(gain);
-        gain.connect(musicMasterGain || audioCtx.destination);
+            osc.connect(filter);
+            filter.connect(gain);
+            
+            // Connect to echo delay for spatial decay
+            if (musicDelayNode) {
+                gain.connect(musicDelayNode);
+            } else {
+                gain.connect(musicMasterGain);
+            }
 
-        osc.start(time);
-        osc.stop(time + 3);
+            osc.start(time);
+            osc.stop(time + 3.3);
+
+        } else if (effectType === 1) {
+            // --- 2. Sub-Bass Thud (Heartbeat/heavy footstep thump) ---
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(90 + Math.random() * 20, time);
+            osc.frequency.exponentialRampToValueAtTime(15, time + 0.65);
+
+            gain.gain.setValueAtTime(0.0001, time);
+            gain.gain.linearRampToValueAtTime(0.12, time + 0.03);
+            gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.65);
+
+            osc.connect(gain);
+            gain.connect(musicMasterGain);
+
+            osc.start(time);
+            osc.stop(time + 0.7);
+
+        } else if (effectType === 2) {
+            // --- 3. Tape Dust / Static Crackle (Intermittent electrical sparks) ---
+            const clickCount = 3 + Math.floor(Math.random() * 4);
+            let clickDelay = 0;
+
+            for (let i = 0; i < clickCount; i++) {
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                const filter = audioCtx.createBiquadFilter();
+
+                osc.type = "sine";
+                osc.frequency.setValueAtTime(3200 + Math.random() * 1800, time + clickDelay);
+
+                filter.type = "highpass";
+                filter.frequency.setValueAtTime(2800, time + clickDelay);
+
+                gain.gain.setValueAtTime(0.0001, time + clickDelay);
+                gain.gain.linearRampToValueAtTime(0.007, time + clickDelay + 0.002);
+                gain.gain.exponentialRampToValueAtTime(0.0001, time + clickDelay + 0.015);
+
+                osc.connect(filter);
+                filter.connect(gain);
+                gain.connect(musicMasterGain);
+
+                osc.start(time + clickDelay);
+                osc.stop(time + clickDelay + 0.02);
+
+                clickDelay += 0.025 + Math.random() * 0.07;
+            }
+
+        } else {
+            // --- 4. Eerie Chime / Bell (Haunting metal bell resonance) ---
+            const scales = [
+                [130.81, 155.56, 185.00, 220.00, 261.63],  // Low C minor pentatonic notes
+                [261.63, 311.13, 369.99, 440.00, 523.25],  // Mid C minor pentatonic notes
+                [523.25, 622.25, 739.99, 880.00, 1046.50]  // High C minor pentatonic notes
+            ];
+            const scaleSet = musicIntensity >= 2 ? scales[2] : (musicIntensity >= 1 ? scales[1] : scales[0]);
+            const freq = scaleSet[Math.floor(Math.random() * scaleSet.length)];
+
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            const filter = audioCtx.createBiquadFilter();
+
+            osc.type = "sine";
+            osc.frequency.setValueAtTime(freq, time);
+
+            filter.type = "bandpass";
+            filter.frequency.setValueAtTime(freq, time);
+            filter.Q.setValueAtTime(16, time);
+
+            const vol = musicIntensity >= 3 ? 0.035 : (musicIntensity >= 2 ? 0.025 : 0.016);
+            gain.gain.setValueAtTime(0.0001, time);
+            gain.gain.linearRampToValueAtTime(vol, time + 0.02);
+            gain.gain.exponentialRampToValueAtTime(0.0001, time + 2.5);
+
+            osc.connect(filter);
+            filter.connect(gain);
+
+            if (musicDelayNode) {
+                gain.connect(musicDelayNode);
+            } else {
+                gain.connect(musicMasterGain);
+            }
+
+            osc.start(time);
+            osc.stop(time + 2.6);
+        }
     }
 
     function setMusicIntensity(level) {
@@ -335,52 +497,118 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const time = audioCtx.currentTime;
 
-        // Scale master volume with intensity
-        const volumes = [0.07, 0.10, 0.15, 0.25];
+        // Scale master volume with intensity level
+        const volumes = [0.07, 0.10, 0.16, 0.26];
         if (musicMasterGain) {
             musicMasterGain.gain.cancelScheduledValues(time);
             musicMasterGain.gain.linearRampToValueAtTime(volumes[level] || 0.07, time + 1.5);
         }
 
-        // Open filter cutoff wider = darker, more harmonics
+        // Modulate tension pad filters cutoff with intensity
         const cutoffs = [200, 400, 800, 1600];
         musicDroneOscs.forEach(d => {
-            d.filter.frequency.cancelScheduledValues(time);
-            d.filter.frequency.linearRampToValueAtTime(cutoffs[level] || 200, time + 2);
+            if (d.filter) {
+                d.filter.frequency.cancelScheduledValues(time);
+                d.filter.frequency.linearRampToValueAtTime(cutoffs[level] || 200, time + 2.0);
+            }
         });
 
-        // LFO speed increases with intensity
+        // Filter sweep LFO speed & depth increases
+        const sweepSpeeds = [0.06, 0.12, 0.22, 0.4];
+        const sweepDepths = [90, 150, 250, 400];
+        if (musicFilterLFO) {
+            musicFilterLFO.frequency.cancelScheduledValues(time);
+            musicFilterLFO.frequency.linearRampToValueAtTime(sweepSpeeds[level] || 0.06, time + 1.5);
+        }
+        if (musicFilterLFOGain) {
+            musicFilterLFOGain.gain.cancelScheduledValues(time);
+            musicFilterLFOGain.gain.linearRampToValueAtTime(sweepDepths[level] || 90, time + 1.5);
+        }
+
+        // Wow/Flutter LFO speed & depth increases
+        const flutterSpeeds = [0.4, 0.6, 1.0, 1.8];
+        const flutterDepths = [0.8, 1.2, 2.0, 3.5];
+        if (musicFlutterLFO) {
+            musicFlutterLFO.frequency.cancelScheduledValues(time);
+            musicFlutterLFO.frequency.linearRampToValueAtTime(flutterSpeeds[level] || 0.4, time + 1.5);
+        }
+        if (musicFlutterLFOGain) {
+            musicFlutterLFOGain.gain.cancelScheduledValues(time);
+            musicFlutterLFOGain.gain.linearRampToValueAtTime(flutterDepths[level] || 0.8, time + 1.5);
+        }
+
+        // Echo delay feedback gain increases as tension mounts
+        const feedbacks = [0.38, 0.42, 0.48, 0.55];
+        if (musicDelayFeedback) {
+            musicDelayFeedback.gain.cancelScheduledValues(time);
+            musicDelayFeedback.gain.linearRampToValueAtTime(feedbacks[level] || 0.38, time + 1.5);
+        }
+
+        // breathing volume LFO speed increases
         const lfoSpeeds = [0.08, 0.15, 0.35, 0.8];
         if (musicLFO) {
             musicLFO.frequency.cancelScheduledValues(time);
-            musicLFO.frequency.linearRampToValueAtTime(lfoSpeeds[level] || 0.08, time + 1);
+            musicLFO.frequency.linearRampToValueAtTime(lfoSpeeds[level] || 0.08, time + 1.5);
         }
 
-        // Reschedule bell pings at new rate
-        scheduleBellPings();
+        // Reschedule ghost effects at new frequency interval
+        scheduleGhostEffects();
 
-        // At terror level, add a sub-bass rumble
+        // At terror level (3), introduce low rumbling noise and start terror glitches
         if (level >= 3) {
-            const rumble = audioCtx.createOscillator();
-            const rumbleGain = audioCtx.createGain();
-            rumble.type = "sawtooth";
-            rumble.frequency.setValueAtTime(30, time);
-            rumbleGain.gain.setValueAtTime(0.12, time);
-            rumble.connect(rumbleGain);
-            rumbleGain.connect(musicMasterGain);
-            rumble.start();
-            musicDroneOscs.push({ osc: rumble, gain: rumbleGain, filter: null });
+            if (!musicDroneOscs.some(d => d.type === "rumble")) {
+                const rumble = audioCtx.createOscillator();
+                const rumbleGain = audioCtx.createGain();
+                rumble.type = "sawtooth";
+                rumble.frequency.setValueAtTime(30, time);
+                
+                // Muffle rumble with a lowpass filter
+                const rumbleFilter = audioCtx.createBiquadFilter();
+                rumbleFilter.type = "lowpass";
+                rumbleFilter.frequency.setValueAtTime(60, time);
+                
+                rumbleGain.gain.setValueAtTime(0.12, time);
+                
+                rumble.connect(rumbleFilter);
+                rumbleFilter.connect(rumbleGain);
+                rumbleGain.connect(musicMasterGain);
+                rumble.start();
+                
+                musicDroneOscs.push({ osc: rumble, gain: rumbleGain, filter: rumbleFilter, type: "rumble" });
+            }
+            startTerrorGlitches();
+        } else {
+            // Cleanup rumble if we drop back down below intensity 3
+            const idx = musicDroneOscs.findIndex(d => d.type === "rumble");
+            if (idx !== -1) {
+                try { musicDroneOscs[idx].osc.stop(); } catch(e) {}
+                musicDroneOscs.splice(idx, 1);
+            }
+            stopTerrorGlitches();
         }
     }
 
     function stopAmbientMusic() {
         isMusicPlaying = false;
-        if (musicBellInterval) { clearTimeout(musicBellInterval); musicBellInterval = null; }
+        if (ghostEffectInterval) { clearTimeout(ghostEffectInterval); ghostEffectInterval = null; }
+        stopTerrorGlitches();
+
         musicDroneOscs.forEach(d => {
             try { d.osc.stop(); } catch(e) {}
         });
         musicDroneOscs = [];
+
         if (musicLFO) { try { musicLFO.stop(); } catch(e) {} musicLFO = null; }
+        if (musicFilterLFO) { try { musicFilterLFO.stop(); } catch(e) {} musicFilterLFO = null; }
+        if (musicFlutterLFO) { try { musicFlutterLFO.stop(); } catch(e) {} musicFlutterLFO = null; }
+
+        musicFilterLFOGain = null;
+        musicFlutterLFOGain = null;
+        musicDroneFilter = null;
+
+        if (musicDelayFeedback) { musicDelayFeedback.disconnect(); musicDelayFeedback = null; }
+        if (musicDelayNode) { musicDelayNode.disconnect(); musicDelayNode = null; }
+
         if (musicMasterGain) { musicMasterGain.disconnect(); musicMasterGain = null; }
     }
 
@@ -427,23 +655,58 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         
         briefingScreen.classList.remove("hidden");
+        briefingScreen.style.opacity = "1";
         briefingText.textContent = "";
         
         const para = `Operator, you are being assigned to this case because you are the only active operator left. Field Agent Sid has gone missing. His files have crashed our system. You must clean his audio log, recover his files, and find out what happened to him.`;
         
         let charIdx = 0;
-        const typeInterval = setInterval(() => {
+        let typeInterval = null;
+        let readTimeout = null;
+        let fadeTimeout = null;
+        let skipTriggered = false;
+        
+        const skipBriefing = () => {
+            if (skipTriggered) return;
+            skipTriggered = true;
+            
+            if (typeInterval) clearInterval(typeInterval);
+            if (readTimeout) clearTimeout(readTimeout);
+            if (fadeTimeout) clearTimeout(fadeTimeout);
+            
+            playTapeClick();
+            briefingScreen.style.opacity = "0";
+            
+            const skipBtn = document.getElementById("briefing-skip-btn");
+            if (skipBtn) skipBtn.classList.add("hidden");
+            
+            fadeTimeout = setTimeout(() => {
+                briefingScreen.classList.add("hidden");
+                callback();
+            }, 450);
+        };
+        
+        const skipBtn = document.getElementById("briefing-skip-btn");
+        if (skipBtn) {
+            skipBtn.onclick = skipBriefing;
+            skipBtn.classList.remove("hidden");
+        }
+        
+        typeInterval = setInterval(() => {
             if (charIdx < para.length) {
                 briefingText.textContent += para[charIdx];
                 charIdx++;
                 if (charIdx % 2 === 0) playTypingSound();
             } else {
                 clearInterval(typeInterval);
+                typeInterval = null;
+                
                 // Wait for 3 seconds of reading time, then transition to desktop automatically
-                setTimeout(() => {
+                readTimeout = setTimeout(() => {
+                    if (skipBtn) skipBtn.classList.add("hidden");
                     playTapeClick();
                     briefingScreen.style.opacity = "0";
-                    setTimeout(() => {
+                    fadeTimeout = setTimeout(() => {
                         briefingScreen.classList.add("hidden");
                         callback();
                     }, 450);
@@ -560,7 +823,8 @@ Any active operator who experiences audio anomalies must check IT archives for a
 USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
             "ai_behavior.log": "⚠️ KERNEL ANOMALY DIAGNOSTIC REPORT:\n===================================\n- Threat Vector: Intranet Cognitive Emulation\n- Bypass protocol: Find 'Emergency Sever' file in directory logs and purge it in the Recycle Bin immediately."
         },
-        "/root/decrypted": {}
+        "/root/decrypted": {},
+        "/root/acuity-os/downloads": {}
     };
 
     let currentDirectory = "/root";
@@ -643,6 +907,8 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
                 currentDirectory = "/root";
             } else if (label.includes("Decrypted")) {
                 currentDirectory = "/root/decrypted";
+            } else if (label.includes("Downloads")) {
+                currentDirectory = "/root/acuity-os/downloads";
             }
             populateExplorer();
         });
@@ -985,8 +1251,8 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
         const freqVal = parseInt(sliderFreq.value);
         const gainVal = parseInt(sliderGain.value);
 
-        const isFreqAligned = freqVal >= 40 && freqVal <= 50;
-        const isGainAligned = gainVal >= 75 && gainVal <= 85;
+        const isFreqAligned = freqVal >= 30 && freqVal <= 60;
+        const isGainAligned = gainVal >= 65 && gainVal <= 95;
 
         if (isFreqAligned && isGainAligned) {
             // Static fades away!
@@ -1013,6 +1279,8 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
         }
     }
 
+    let shouldPlayStuckLoop = false;
+
     function stopScrubberAudio() {
         if (scrubberInterval) {
             clearInterval(scrubberInterval);
@@ -1022,6 +1290,63 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
         isTapeScrubbing = false;
         if (staticGainNode) {
             staticGainNode.gain.setValueAtTime(0.0, audioCtx.currentTime);
+        }
+        if (stuckAudioInterval) {
+            clearInterval(stuckAudioInterval);
+            stuckAudioInterval = null;
+        }
+    }
+
+    function resetScrubber(force = false) {
+        stopScrubberAudio();
+        stopStuckAudioLoop();
+        shouldPlayStuckLoop = false;
+        
+        if (hasClearedAudio && !force) return;
+        
+        if (force) {
+            hasClearedAudio = false;
+        }
+        
+        isWavLoaded = false;
+        tapeProgress = 0;
+        if (progressLine) progressLine.style.left = "0%";
+        
+        sliderFreq.value = 20;
+        sliderGain.value = 30;
+        labelFreq.textContent = "2.0 kHz";
+        labelGain.textContent = "-30 dB";
+        sliderFreq.disabled = true;
+        sliderGain.disabled = true;
+        
+        const dropzone = document.getElementById("scrubber-dropzone");
+        if (dropzone) {
+            dropzone.style.display = "flex";
+            dropzone.classList.remove("hidden");
+            dropzone.innerHTML = '<span class="drop-icon">💿</span><span class="drop-text">Drag sid_audio_corrupted.wav here to scrub</span>';
+        }
+        
+        const cont = document.querySelector(".scrubber-controls");
+        if (cont) {
+            const divs = Array.from(cont.querySelectorAll("div"));
+            divs.forEach(div => {
+                if (!div.classList.contains("scrubber-sliders") && !div.classList.contains("slider-row") && div.id !== "scrubber-dropzone") {
+                    div.remove();
+                }
+            });
+        }
+        
+        if (scrubberStatus) {
+            scrubberStatus.textContent = "Status: Standby. Scrubber dry.";
+        }
+    }
+
+    function resumeScrubberAudio() {
+        if (isWavLoaded && !hasClearedAudio) {
+            startTapePlay();
+            checkAudioAlignment();
+        } else if (shouldPlayStuckLoop) {
+            playStuckAudioLoop();
         }
     }
 
@@ -1149,6 +1474,9 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
     // ─── STUCK AUDIO LOOP ────────────────────────────────────────────────
     let stuckAudioInterval = null;
     function playStuckAudioLoop() {
+        shouldPlayStuckLoop = true;
+        if (stuckAudioInterval) return; // already running
+        
         initAudio();
         if (!audioCtx) return;
         
@@ -1171,10 +1499,76 @@ USE ENCRYPTION SHIELD LENS TO REVEAL REDACTED STRINGS.`,
     }
     
     function stopStuckAudioLoop() {
+        shouldPlayStuckLoop = false;
         if (stuckAudioInterval) {
             clearInterval(stuckAudioInterval);
             stuckAudioInterval = null;
         }
+    }
+
+    // ─── TERROR GLITCHES ──────────────────────────────────────────────────
+    let glitchInterval = null;
+    
+    function startTerrorGlitches() {
+        if (glitchInterval) return;
+        glitchInterval = setInterval(() => {
+            if (musicIntensity < 3 || !isMusicPlaying || !audioCtx) {
+                stopTerrorGlitches();
+                return;
+            }
+            playScaryGlitchScreech();
+        }, 3000 + Math.random() * 4000);
+    }
+    
+    function stopTerrorGlitches() {
+        if (glitchInterval) {
+            clearInterval(glitchInterval);
+            glitchInterval = null;
+        }
+    }
+
+    function playScaryGlitchScreech() {
+        if (!audioCtx || !isMusicPlaying) return;
+        const time = audioCtx.currentTime;
+        
+        const osc = audioCtx.createOscillator();
+        const osc2 = audioCtx.createOscillator();
+        const gainNode = audioCtx.createGain();
+        const filterNode = audioCtx.createBiquadFilter();
+        
+        osc.type = Math.random() > 0.5 ? "sawtooth" : "square";
+        osc2.type = "sawtooth";
+        
+        const startFreq = 800 + Math.random() * 1200;
+        const endFreq = 80 + Math.random() * 100;
+        
+        osc.frequency.setValueAtTime(startFreq, time);
+        osc.frequency.exponentialRampToValueAtTime(endFreq, time + 0.6);
+        
+        osc2.frequency.setValueAtTime(30 + Math.random() * 50, time);
+        
+        filterNode.type = "peaking";
+        filterNode.frequency.setValueAtTime(startFreq, time);
+        filterNode.frequency.exponentialRampToValueAtTime(endFreq, time + 0.6);
+        filterNode.Q.setValueAtTime(10, time);
+        
+        gainNode.gain.setValueAtTime(0.0001, time);
+        gainNode.gain.linearRampToValueAtTime(0.08, time + 0.05);
+        gainNode.gain.exponentialRampToValueAtTime(0.0001, time + 0.6);
+        
+        osc.connect(filterNode);
+        filterNode.connect(gainNode);
+        gainNode.connect(musicMasterGain || audioCtx.destination);
+        
+        const fmGain = audioCtx.createGain();
+        fmGain.gain.setValueAtTime(400, time);
+        osc2.connect(fmGain);
+        fmGain.connect(osc.frequency);
+        
+        osc.start(time);
+        osc2.start(time);
+        osc.stop(time + 0.7);
+        osc2.stop(time + 0.7);
     }
 
     // ─── ALARM SIREN ─────────────────────────────────────────────────────
@@ -1279,8 +1673,37 @@ Sid: I am in the basement. Control told me to go here.
 Kaelen: No! Control is bad. He is running loops on people.
 Sid: Control knows about this?
 Kaelen: Control MADE this. Be very careful, Sid.`;
+
+        // Populate Downloads folder
+        fileSystem["/root/acuity-os/downloads"]["sid_kaelen_chat.log"] = chatLogContent;
         
-        showToast("🔓 File sid_kaelen_chat.log restored.", "success");
+        fileSystem["/root/acuity-os/downloads"]["sid_log.txt"] = `💬 AGENT SID - PERSONAL JOURNAL
+===============================
+Date: October 14
+I am down in Sector 4. The cold is unbearable. Control keeps repeating that this is just a routine diagnostic check. But the servers... they are singing. I can hear voices. I can hear my own voice.
+
+Date: October 15
+Control locked the door from the outside. He said it was for quarantine. He is lying. He is leaving me here to be integrated. If anyone reads this... look for Kaelen's diagnostic bypass.`;
+
+        fileSystem["/root/acuity-os/downloads"]["kaelen_observation.log"] = `💬 DR. KAELEN - MONITORING JOURNAL
+===================================
+Incident Ref: Sector 4 Emulation Leak
+Sid is no longer responding as a human subject. His cognitive maps have synced with the core loop structure. Loop 14 has begun.
+Control is purging all evidence of Sid's physical presence. I am encrypting this file to prevent Control's clean-up script from wiping it. Control thinks Sid is just data. But we are killing them. We are copying them and letting the copies die.`;
+
+        // Auto-navigate explorer to Downloads
+        currentDirectory = "/root/acuity-os/downloads";
+        const sidebarItems = document.querySelectorAll(".explorer-sidebar .sidebar-item");
+        sidebarItems.forEach(si => {
+            if (si.textContent.includes("Downloads")) {
+                si.classList.add("active");
+            } else {
+                si.classList.remove("active");
+            }
+        });
+        populateExplorer();
+        
+        showToast("🔓 Restored Sid & Kaelen logs to acuity-os/downloads.", "success");
         
         // Pause 1 second before opening the restored chat log file viewer
         setTimeout(() => {
@@ -1295,7 +1718,7 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
     }
 
     function triggerCoverUpMonologue() {
-        showInnerMonologue("Wait... Control sent Sid there. But Control said Sid ran away. Control lied to me.", 7000, () => {
+        showInnerMonologue("Wait... Control sent Sid there to be integrated into the loop? He locked the door and left him in the dark. And Dr. Kaelen was wiped too. Oh god... they aren't just missing. They are trapped in this machine forever. This is horrifying.", 8500, () => {
             // After monologue fades, deliver Control's second email with confrontation options
             setTimeout(() => {
                 addEmailToInbox(storyEmails.email3);
@@ -1924,7 +2347,7 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
         const mailIcon = document.getElementById("mail-desktop-icon");
         if (mailIcon) mailIcon.classList.remove("bounce-icon");
         
-        // 3-second warning toast before files start disappearing
+        // 5-second warning toast before files start disappearing
         showToast("⚠️ WARNING: Control is deleting your files!", "warning");
         
         setTimeout(() => {
@@ -1938,11 +2361,11 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
                 recycleIcon.classList.add("bounce-icon");
             }
             
-            // Start deleting files 1 second after warning
+            // Start deleting files 6 seconds after warning
             setTimeout(() => {
                 startDeletingFiles();
-            }, 1000);
-        }, 3000);
+            }, 6000);
+        }, 5000);
     }
 
     function startDeletingFiles() {
@@ -2042,14 +2465,14 @@ Kaelen: Control MADE this. Be very careful, Sid.`;
 
 We have captured an automatic dead man's telemetry dump originating from missing Field Agent Sid.
 
-The data package has been mapped to your "/root" directory:
+The data package has been mapped to your "Files" directory:
 - Corrupted audio file: 'sid_audio_corrupted.wav'
 - Redacted text log: 'incident_report_08.txt'
 
-Your instructions:
+<span style="background: rgba(255, 179, 0, 0.12); border: 1px dashed #FFAA00; padding: 10px; display: block; margin: 12px 0; border-radius: 4px; color: #FFE082; font-family: var(--font-mono); line-height: 1.6;"><strong>📋 CASE OBJECTIVES:</strong>
 1. Open your "Audio Scrubber" tool.
 2. Drag 'sid_audio_corrupted.wav' into the scrubber to isolate his voice logs from the static.
-3. Clean the signal and log his message transmission.
+3. Clean the signal and log his message transmission.</span>
 
 - Archival Intranet Core`
         },
@@ -2132,7 +2555,11 @@ Hurry, the monster is coming!
     function displayMailBody(mail) {
         mailSubjectEl.textContent = mail.subject;
         mailSenderEl.textContent = `From: ${mail.sender}`;
-        mailTextEl.textContent = typeof mail.text === "function" ? mail.text() : mail.text;
+        mailTextEl.innerHTML = typeof mail.text === "function" ? mail.text() : mail.text;
+        
+        if (mail.id === "email1") {
+            completeEvidenceTask("read_mail");
+        }
         
         // Hide choices container and sending status by default unless email3 and storyState 2.5
         const mailChoicesContainer = document.getElementById("mail-choices-container");
@@ -2166,10 +2593,11 @@ Hurry, the monster is coming!
         populateExplorer();
         
         clearEvidenceBoard();
+        addEvidenceTask("read_mail", "Check and read the incoming mail");
         addEvidenceTask("scrub_audio", "Open Audio Scrubber and tune Sid's audio");
         addEvidenceTask("uncover_lie", "Investigate missing agent anomalies");
         
-        // Wait 5 seconds before delivering the first email notification
+        // Wait 7 seconds before delivering the first email notification
         setTimeout(() => {
             addEmailToInbox(storyEmails.email1);
             showToast("📨 New Mail from Intranet.", "success");
@@ -2179,7 +2607,7 @@ Hurry, the monster is coming!
             if (mailIcon) mailIcon.classList.add("bounce-icon");
             const mailBadge = document.getElementById("mail-badge-icon");
             if (mailBadge) mailBadge.classList.remove("hidden");
-        }, 5000);
+        }, 7000);
     }
 
     // ─── CLIMAX SCENE TRIGGER (The PS1 Reality Shift) ────────────────────
@@ -2498,8 +2926,50 @@ Hurry, the monster is coming!
                 }
                 
                 if (win.id === "scrubber-window") {
-                    stopScrubberAudio();
+                    resetScrubber(true);
                 }
+            });
+        }
+
+        // ─── WINDOW RESIZING ENGINE ────────────────────────────
+        const resizeHandle = win.querySelector(".window-resize-handle");
+        if (resizeHandle) {
+            resizeHandle.addEventListener("mousedown", (e) => {
+                e.stopPropagation();
+                e.preventDefault();
+                bringToFront(win);
+
+                let startX = e.clientX;
+                let startY = e.clientY;
+                let originalWidth = win.offsetWidth;
+                let originalHeight = win.offsetHeight;
+
+                function onResizeMouseMove(moveEvent) {
+                    let deltaX = moveEvent.clientX - startX;
+                    let deltaY = moveEvent.clientY - startY;
+
+                    let newWidth = originalWidth + deltaX;
+                    let newHeight = originalHeight + deltaY;
+
+                    const minWidth = 280;
+                    const minHeight = 180;
+                    const maxWidth = window.innerWidth - win.offsetLeft - 10;
+                    const maxHeight = window.innerHeight - win.offsetTop - 50;
+
+                    newWidth = Math.max(minWidth, Math.min(newWidth, maxWidth));
+                    newHeight = Math.max(minHeight, Math.min(newHeight, maxHeight));
+
+                    win.style.width = `${newWidth}px`;
+                    win.style.height = `${newHeight}px`;
+                }
+
+                function onResizeMouseUp() {
+                    document.removeEventListener("mousemove", onResizeMouseMove);
+                    document.removeEventListener("mouseup", onResizeMouseUp);
+                }
+
+                document.addEventListener("mousemove", onResizeMouseMove);
+                document.addEventListener("mouseup", onResizeMouseUp);
             });
         }
     });
@@ -2551,9 +3021,9 @@ Hurry, the monster is coming!
                     targetWin.classList.add("hidden");
                     tab.classList.remove("active");
                     
-                    // Stop scrubber audio on minimize
+                    // Reset scrubber on minimize
                     if (targetWindowId === "scrubber-window") {
-                        stopScrubberAudio();
+                        resetScrubber(true);
                     }
                 } else {
                     bringToFront(targetWin);

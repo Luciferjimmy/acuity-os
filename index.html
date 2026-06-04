@@ -85,7 +85,7 @@
                         </div>
 
                         <p id="boot-error" class="error-msg"></p>
-                        <p class="boot-instruction">Type your ID and press ENTER to register. Hack passwords by typing anything.</p>
+                        <p class="boot-instruction">Type your <strong>Operator ID</strong> and press <strong>ENTER</strong> to register. Hack passwords by typing <strong>ANYTHING</strong> to bypass security.</p>
                     </div>
                 </div>
             </div>
@@ -104,6 +104,7 @@
                         </button>
                     </div>
                 </div>
+                <button id="briefing-skip-btn">Skip Briefing</button>
             </div>
 
             <!-- 2. Main Virtual Desktop Environment -->
@@ -154,7 +155,7 @@
                     
                     <div class="desktop-icon" data-window="files-window">
                         <div class="icon-visual folder-icon">📁</div>
-                        <div class="icon-label">Seized Logs</div>
+                        <div class="icon-label">Files</div>
                     </div>
 
                     <div class="desktop-icon" data-window="db-window">
@@ -231,23 +232,26 @@
                             </div>
                         </div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
-                <!-- Window B: Seized Logs Explorer -->
+                <!-- Window B: Files Explorer -->
                 <div id="files-window" class="window glassmorphic hidden" style="top: 16%; left: 22%; width: 440px; height: 280px;">
                     <div class="window-header">
-                        <span class="window-title">📁 File Explorer: /seized_logs</span>
+                        <span class="window-title">📁 File Explorer: /files</span>
                         <button class="window-close-btn">&times;</button>
                     </div>
                     <div class="window-content explorer-layout">
                         <div class="explorer-sidebar">
                             <div class="sidebar-item active">📁 Root</div>
                             <div class="sidebar-item">📁 Decrypted</div>
+                            <div class="sidebar-item">📁 Downloads</div>
                         </div>
                         <div id="explorer-grid" class="explorer-grid">
                             <!-- Populated by JS -->
                         </div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- Window C: Central Database App -->
@@ -273,6 +277,7 @@
                             </div>
                         </div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- Window D: Audio Scrubber Tool -->
@@ -312,6 +317,7 @@
                         </div>
                         <div id="scrubber-status" class="scrubber-status">Status: Standby. Scrubber dry.</div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- Window E: Remote Override App -->
@@ -341,6 +347,7 @@
                         </div>
                         <div id="override-status" class="override-status">Uplink: DISCONNECTED</div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- Window F: System Control Panel -->
@@ -372,6 +379,7 @@
                             </label>
                         </div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- Window G: Video Feed Popup (Security Camera Room) -->
@@ -394,9 +402,10 @@
                             </div>
                         </div>
                         <div class="feed-desc">
-                             Biometric handshake unlocked. CCTV feed online. Click tape recorder inside room to download logs to Seized Logs.
+                             Biometric handshake unlocked. CCTV feed online. Click tape recorder inside room to download files to Files.
                         </div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- Window H: Handler Comms (NEW) -->
@@ -417,6 +426,7 @@
                             <button id="handler-choice-3" class="handler-choice-btn"></button>
                         </div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
 
@@ -432,6 +442,7 @@
                             <div class="recycle-empty">Recycle Bin is empty.</div>
                         </div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- Window K: Panopticon Camera Grid (NEW) -->
@@ -485,6 +496,7 @@
                         </div>
                         <div id="panopticon-status" class="panopticon-status">Surveillance link active. Flash cameras to illuminate rooms.</div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- Window L: Imposter Chat (NEW - fake Sid) -->
@@ -504,6 +516,7 @@
                             <button id="imposter-choice-3" class="handler-choice-btn imposter-btn"></button>
                         </div>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- File Viewer Window (For reading incident logs with Decryption Lens) -->
@@ -527,6 +540,7 @@
                         <button id="lens-toggle-btn" class="lens-btn">🔍 Toggle Decryption Lens</button>
                         <span class="lens-info">Drag lens over redacted lines to reveal hidden words</span>
                     </div>
+                    <div class="window-resize-handle"></div>
                 </div>
 
                 <!-- Alert banner (Rogue AI Warning / Climax) -->
@@ -550,7 +564,7 @@
                     </div>
                     <div class="taskbar-center">
                         <div class="taskbar-tab active" data-window="mail-window">📨 Mail</div>
-                        <div class="taskbar-tab" data-window="files-window">📁 Logs</div>
+                        <div class="taskbar-tab" data-window="files-window">📁 Files</div>
                         <div class="taskbar-tab" data-window="db-window">🗂️ Database</div>
                         <div class="taskbar-tab" data-window="scrubber-window">🎚️ Scrubber</div>
                         <div class="taskbar-tab" data-window="override-window">⚙️ Override</div>
@@ -579,6 +593,5 @@
     <script>
       window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
     </script>
-    <script defer src="/_vercel/insights/script.js"></script>
 </body>
 </html>
